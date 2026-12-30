@@ -463,13 +463,26 @@
   var bubbleTimer = null;
   function bubble(text, isPhrase) {
     var b = $('#scr-play .bub'); if (!b) return;
-    var mine = state.match && state.match.turn === 0;
-    b.textContent = text;
+    // one span holding the whole line: the words can never be spread apart
+    b.textContent = '';
+    var tx = document.createElement('span');
+    tx.className = 'tx';
+    tx.textContent = text;
+    b.appendChild(tx);
     b.className = 'bub on' + (isPhrase ? ' ph' : '');
-    b.style.right = mine ? '34px' : 'auto';
-    b.style.left = mine ? 'auto' : '34px';
+    // centered in the empty space between the turn chip and the board
+    var scr = $('#scr-play .screen'), board = $('#scr-play .board'), turn = $('#scr-play .turnwrap');
+    if (scr && board && turn) {
+      var sr = scr.getBoundingClientRect(), br = board.getBoundingClientRect(), tr = turn.getBoundingClientRect();
+      var gapTop = tr.bottom - sr.top, gapBottom = br.top - sr.top;
+      var mid = gapTop + Math.max(4, (gapBottom - gapTop - 40) / 2);
+      b.style.top = Math.round(mid) + 'px';
+    }
+    b.style.left = '50%';
+    b.style.right = 'auto';
+    b.style.transform = 'translateX(-50%)';
     clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(function () { b.className = 'bub'; }, 2000);
+    bubbleTimer = setTimeout(function () { b.className = 'bub'; }, 2400);
   }
 
   /* ---------- end of match ---------- */
