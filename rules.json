@@ -39,6 +39,11 @@
           }
         },
 
+        "react": {
+          ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val())",
+          ".validate": "newData.hasChildren(['by','text','at']) && (newData.child('by').val() === 'X' || newData.child('by').val() === 'O') && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 40 && newData.child('at').isString() && newData.child('at').val().length <= 32 && newData.child('ph').isBoolean()"
+        },
+
         "$other": { ".validate": false }
       }
     }

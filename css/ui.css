@@ -11,7 +11,7 @@
 #stage .rp{flex:1 1 calc(50% - 3px);height:30px;padding:0 6px;border-radius:10px;border:1.2px solid rgba(27,36,48,.10);background:#fff;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;color:rgba(27,36,48,.72);white-space:nowrap;cursor:pointer;user-select:none}
 #stage .bub{position:absolute;top:152px;min-width:52px;height:40px;padding:0 9px;border-radius:14px;background:var(--cream);
   border:1.6px solid rgba(27,36,48,.16);box-shadow:3px 3px 0 rgba(27,36,48,.10);display:none;align-items:center;justify-content:center;
-  font-size:19px;z-index:5;font-family:"Almarai",sans-serif;transition:opacity .18s}
+  font-size:19px;z-index:5;font-family:"Almarai",sans-serif;transition:opacity .2s linear}
 #stage .bub.on{display:flex}
 #stage .bub.ph{font-size:10.5px;font-weight:700;color:#FBFCFC;padding:0 11px;background:#2B2F36;border-color:#2B2F36;box-shadow:2px 2px 0 rgba(27,36,48,.20)}
 #stage .bub .tx{white-space:nowrap;line-height:1}

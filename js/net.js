@@ -87,24 +87,62 @@ var Net = (function () {
     return api('PUT', '/rooms/' + code + '/rounds/' + index, { winner: winner, line: line, at: TS });
   }
   function rematch(code) { return api('PATCH', '/rooms/' + code, { board: null, moves: 0 }); }
+  /* a reaction is one small node the room watches; the id only has to differ
+     between two reactions so both sides can tell a new one from the last one */
+  function react(code, by, text, ph, id) {
+    return api('PUT', '/rooms/' + code + '/react', { by: by, text: text, ph: !!ph, at: id });
+  }
   function close(code) { return api('DELETE', '/rooms/' + code); }
 
   /* ---------- live updates ---------- */
   function subscribe(code, onData, onGone) {
-    var es = null, timer = null, alive = true;
+    var es = null, timer = null, alive = true, last = null;
+    function emit(room) { last = room; onData(room); }
     function pull() {
       if (!alive) return;
       get(code).then(function (room) {
         if (room === null) { onGone && onGone(); return; }
-        onData(room);
+        emit(room);
       }).catch(function () {});
     }
-    function kick() { clearTimeout(timer); timer = setTimeout(pull, 120); }
+    function kick() { clearTimeout(timer); timer = setTimeout(pull, 40); }
+    /* the live stream already says what changed, so a move does not need a
+       second round trip: fold the change into the room we hold and show it */
+    function putPath(obj, path, val) {
+      var parts = String(path).split('/').filter(function (p) { return p !== ''; });
+      var node = obj, i;
+      for (i = 0; i < parts.length - 1; i++) {
+        if (!node[parts[i]] || typeof node[parts[i]] !== 'object') node[parts[i]] = {};
+        node = node[parts[i]];
+      }
+      var key = parts[parts.length - 1];
+      if (!key) return;
+      if (val === null) delete node[key]; else node[key] = val;
+    }
+    function fold(e) {
+      if (!last) { kick(); return; }
+      var msg = null;
+      try { msg = JSON.parse(e.data); } catch (err) { kick(); return; }
+      if (!msg || typeof msg.path !== 'string') { kick(); return; }
+      if ((msg.path === '/' || msg.path === '') && msg.data === null) { onGone && onGone(); return; }
+      var copy;
+      try { copy = JSON.parse(JSON.stringify(last)); } catch (err) { kick(); return; }
+      if (msg.path === '/' || msg.path === '') {
+        if (!msg.data || typeof msg.data !== 'object') { kick(); return; }
+        var keys = Object.keys(msg.data);
+        var slashed = keys.some(function (k) { return k.indexOf('/') >= 0; });
+        if (!slashed) { emit(msg.data); return; }        // the whole room in one go
+        keys.forEach(function (k) { putPath(copy, k, msg.data[k]); });
+      } else {
+        putPath(copy, msg.path.replace(/^\//, ''), msg.data);
+      }
+      emit(copy);
+    }
     async function open() {
       var a = await auth();
       if (!alive) return;
       es = new EventSource(DB + '/rooms/' + code + '.json?auth=' + encodeURIComponent(a.idToken));
-      ['put', 'patch'].forEach(function (ev) { es.addEventListener(ev, kick); });
+      ['put', 'patch'].forEach(function (ev) { es.addEventListener(ev, fold); });
       es.addEventListener('cancel', function () { onGone && onGone(); });
       es.addEventListener('auth_revoked', function () {
         try { es.close(); } catch (e) {}
@@ -126,7 +164,7 @@ var Net = (function () {
 
   return {
     auth: auth, uid: function () { return s && s.uid; },
-    create: create, join: join, get: get, move: move, round: round,
+    create: create, join: join, get: get, move: move, round: round, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };

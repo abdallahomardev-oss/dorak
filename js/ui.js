@@ -16,6 +16,7 @@
     netMoves: 0,
     roundDone: false,
     sending: false,
+    reactSeeded: false,
     screen: 'home'
   };
 
@@ -42,7 +43,7 @@
     if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'wait') { syncWait(); }
-    if (id === 'play') { renderBoard(); }
+    if (id === 'play') { bubTopCache = null; boardKey = ''; renderBoard(); }
   }
 
   function initial(name) { return (name || '؟').trim().charAt(0); }
@@ -62,11 +63,44 @@
   }
   function wireHome() {
     var home = $('#scr-home');
+    var codeIn = $('#scr-home .codein');
+    /* the four dashed boxes are the look; a real input sits on top of them so a
+       phone opens its keyboard when the row is tapped */
+    function readCode() {
+      var v = String(codeIn.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      if (codeIn.value !== v) {
+        codeIn.value = v;
+        try { codeIn.setSelectionRange(v.length, v.length); } catch (e) {}
+      }
+      typed = v;
+      renderCodeBoxes();
+    }
+    if (codeIn) {
+      codeIn.value = typed;
+      codeIn.addEventListener('input', readCode);
+      ['keyup', 'change', 'paste', 'cut'].forEach(function (ev) {
+        codeIn.addEventListener(ev, function () { setTimeout(readCode, 0); });
+      });
+      codeIn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); if (typed.length === 4) joinWithCode(typed); }
+      });
+      var box = $('#scr-home .codebox');
+      if (box) box.addEventListener('click', function () { codeIn.focus(); });
+    }
+    // desktop keeps working: typing on the home screen lands in the code
     document.addEventListener('keydown', function (e) {
-      if (state.screen !== 'home') return;
-      if (/^[a-zA-Z0-9]$/.test(e.key) && typed.length < 4) { typed += e.key.toUpperCase(); renderCodeBoxes(); }
-      else if (e.key === 'Backspace') { typed = typed.slice(0, -1); renderCodeBoxes(); }
-      else if (e.key === 'Enter' && typed.length === 4) { joinWithCode(typed); }
+      if (state.screen !== 'home' || !codeIn) return;
+      var t = e.target;
+      if (t === codeIn || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) return;
+      if (/^[a-zA-Z0-9]$/.test(e.key)) {
+        e.preventDefault(); codeIn.focus();
+        codeIn.value = (typed + e.key).slice(0, 4); readCode();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault(); codeIn.focus();
+        codeIn.value = typed.slice(0, -1); readCode();
+      } else if (e.key === 'Enter' && typed.length === 4) {
+        joinWithCode(typed);
+      }
     });
     var go = $('#scr-home .codego');
     if (go) go.addEventListener('click', function () { if (typed.length === 4) joinWithCode(typed); });
@@ -207,6 +241,8 @@
     stopRoom();
     Net.rememberRoom(null);
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    state.reactSeeded = false;
+    lastReact = null;
     show('closed');
   }
   function leaveRoom(closeIt) {
@@ -234,6 +270,15 @@
     if (!room) { gone(); return; }
     state.room.data = room;
     state.sending = false;
+    // reactions: adopt what is already there on the first snapshot, then show
+    // anything that changes, whoever sent it
+    if (!state.reactSeeded) {
+      state.reactSeeded = true;
+      lastReact = (room.react && room.react.at) || null;
+    } else if (room.react && room.react.at && room.react.at !== lastReact) {
+      lastReact = room.react.at;
+      bubble(room.react.text, !!room.react.ph);
+    }
     var host = room.host || {}, guest = room.guest || {};
     var mine = state.seat === 0 ? host : guest;
     var theirs = state.seat === 0 ? guest : host;
@@ -385,28 +430,41 @@
     state.match = XO.newMatch();
     show('play');
   }
+  var boardKey = '';
+  function setText(el, v) { if (el && el.textContent !== String(v)) el.textContent = v; }
   function renderBoard() {
     var m = state.match; if (!m) return;
+    var mine = (m.turn === state.seat);
+    var key = m.cells.join('') + '|' + state.score.join('') + '|' + (mine ? 1 : 0) + '|' +
+              state.opp.name + '|' + (m.line ? m.line.join('') : '');
+    if (key === boardKey) return;             // nothing changed: touch nothing
+    boardKey = key;
     var cells = $$('#scr-play .board .cell');
     cells.forEach(function (c, i) {
       var v = m.cells[i];
+      var want = v === 0 ? 'x' : (v === 1 ? 'o' : '');
+      if (c.dataset.v === want) return;       // this cell already shows the right mark
+      c.dataset.v = want;
       c.innerHTML = v === 0 ? XSVG : (v === 1 ? OSVG : '');
       c.classList.toggle('taken', v !== null);
     });
-    var mine = (m.turn === state.seat);
     var pls = $$('#scr-play .pbar .pl');
     if (pls[0]) {
-      $('.sc', pls[0]).textContent = state.score[0];
+      if (state.me.name) setText($('.av', pls[0]), initial(state.me.name));
+      setText($('.sc', pls[0]), state.score[0]);
       pls[0].classList.toggle('on', mine);
     }
     if (pls[1]) {
-      $('.nm', pls[1]).textContent = state.opp.name;
-      $('.av', pls[1]).textContent = initial(state.opp.name);
-      $('.sc', pls[1]).textContent = state.score[1];
+      setText($('.nm', pls[1]), state.opp.name);
+      setText($('.av', pls[1]), initial(state.opp.name));
+      setText($('.sc', pls[1]), state.score[1]);
       pls[1].classList.toggle('on', !mine);
     }
     var turn = $('#scr-play .turn');
-    if (turn) turn.innerHTML = '<i></i> ' + (mine ? 'دورك' : 'دور ' + state.opp.name);
+    if (turn) {
+      var txt = mine ? 'دورك' : 'دور ' + state.opp.name;
+      if (turn.dataset.t !== txt) { turn.dataset.t = txt; turn.innerHTML = '<i></i> ' + txt; }
+    }
   }
   function wirePlay() {
     var board = $('#scr-play .board');
@@ -444,11 +502,11 @@
       EMS.forEach(function (em, i) {
         var b = rbs[i]; if (!b) return;
         b.textContent = em;
-        b.addEventListener('click', function () { bubble(em, false); });
+        b.addEventListener('click', function () { sendReact(em, false); });
       });
       var rps = $$('.rp', row);
-      if (rps[0]) { rps[0].textContent = phrase(); rps[0].addEventListener('click', function () { bubble(rps[0].textContent, true); }); }
-      if (rps[1]) { rps[1].textContent = '\u062d\u0638\u0643 \u062d\u0644\u0648'; rps[1].addEventListener('click', function () { bubble('\u062d\u0638\u0643 \u062d\u0644\u0648', true); }); }
+      if (rps[0]) { rps[0].textContent = phrase(); rps[0].addEventListener('click', function () { sendReact(rps[0].textContent, true); }); }
+      if (rps[1]) { rps[1].textContent = '\u062d\u0638\u0643 \u062d\u0644\u0648'; rps[1].addEventListener('click', function () { sendReact('\u062d\u0638\u0643 \u062d\u0644\u0648', true); }); }
     }
     var scr = $('#scr-play .screen');
     if (scr && !$('#scr-play .bub')) {
@@ -460,7 +518,28 @@
     var g = state.opp.gender;
     return g === 'f' ? 'يا بنت اللعيبة' : 'يا ابن اللعيبة';
   }
-  var bubbleTimer = null;
+  var bubbleTimer = null, fadeTimer = null;
+  var lastReact = null;
+  var bubTopCache = null;
+  function bubbleTop() {
+    if (bubTopCache !== null) return bubTopCache;      // measured once per screen size
+    var scr = $('#scr-play .screen'), board = $('#scr-play .board'), turn = $('#scr-play .turnwrap');
+    if (!scr || !board || !turn) return null;
+    var sr = scr.getBoundingClientRect(), br = board.getBoundingClientRect(), tr = turn.getBoundingClientRect();
+    var gapTop = tr.bottom - sr.top, gapBottom = br.top - sr.top;
+    bubTopCache = Math.round(gapTop + Math.max(4, (gapBottom - gapTop - 40) / 2));
+    return bubTopCache;
+  }
+  window.addEventListener('resize', function () { bubTopCache = null; });
+  window.addEventListener('orientationchange', function () { bubTopCache = null; });
+  function sendReact(text, isPhrase) {
+    bubble(text, isPhrase);                       // the one who tapped sees it at once
+    if (state.room.mode !== 'online' || !state.room.code) return;
+    var id = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    lastReact = id;                               // so the snapshot does not replay it
+    Net.react(state.room.code, state.seat === 0 ? 'X' : 'O', text, isPhrase, id)
+      .catch(function () {});                     // offline: the bubble just stays local
+  }
   function bubble(text, isPhrase) {
     var b = $('#scr-play .bub'); if (!b) return;
     // one span holding the whole line: the words can never be spread apart
@@ -471,18 +550,17 @@
     b.appendChild(tx);
     b.className = 'bub on' + (isPhrase ? ' ph' : '');
     // centered in the empty space between the turn chip and the board
-    var scr = $('#scr-play .screen'), board = $('#scr-play .board'), turn = $('#scr-play .turnwrap');
-    if (scr && board && turn) {
-      var sr = scr.getBoundingClientRect(), br = board.getBoundingClientRect(), tr = turn.getBoundingClientRect();
-      var gapTop = tr.bottom - sr.top, gapBottom = br.top - sr.top;
-      var mid = gapTop + Math.max(4, (gapBottom - gapTop - 40) / 2);
-      b.style.top = Math.round(mid) + 'px';
-    }
+    var t = bubbleTop();
+    if (t !== null) b.style.top = t + 'px';
     b.style.left = '50%';
     b.style.right = 'auto';
     b.style.transform = 'translateX(-50%)';
-    clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(function () { b.className = 'bub'; }, 2400);
+    clearTimeout(bubbleTimer); clearTimeout(fadeTimer);
+    b.style.opacity = '1';
+    bubbleTimer = setTimeout(function () {
+      b.style.opacity = '0';                          // 1.6s up, then a soft 200ms fade
+      fadeTimer = setTimeout(function () { b.className = 'bub'; b.style.opacity = ''; }, 200);
+    }, 1600);
   }
 
   /* ---------- end of match ---------- */
