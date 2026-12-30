@@ -502,6 +502,7 @@
   var boardKey = '';
   function setText(el, v) { if (el && el.textContent !== String(v)) el.textContent = v; }
   function renderBoard() {
+    syncPhrase();
     var m = state.match; if (!m) return;
     var mine = (m.turn === state.seat);
     var key = m.cells.join('') + '|' + state.score.join('') + '|' + (mine ? 1 : 0) + '|' +
@@ -590,6 +591,13 @@
   function phrase() {
     var g = state.opp.gender;
     return g === 'f' ? 'يا بنت اللعيبة' : 'يا ابن اللعيبة';
+  }
+  /* the phrase follows the opponent, whose gender arrives with the room */
+  function syncPhrase() {
+    var rps = $$('#scr-play .rrow .rp');
+    if (!rps[0]) return;
+    var t = phrase();
+    if (rps[0].textContent !== t) rps[0].textContent = t;
   }
   var bubbleTimer = null, fadeTimer = null;
   var lastReact = null;
