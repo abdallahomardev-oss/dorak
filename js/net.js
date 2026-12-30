@@ -36,6 +36,12 @@ var Net = (function () {
       return s;
     });
   }
+  function deadline(p, ms) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { var e = new Error('timeout'); e.timeout = true; reject(e); }, ms);
+      p.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
   var authP = null;
   function auth() {
     // one sign-in at a time: two callers must never end up as two different
@@ -43,8 +49,8 @@ var Net = (function () {
     if (authP) return authP;
     s = s || readLS(SKEY);
     if (s && s.exp > Date.now() + 60000) return Promise.resolve(s);
-    authP = (s ? refresh() : signUp()).then(function (v) { authP = null; return v; },
-                                            function (e) { authP = null; throw e; });
+    authP = deadline(s ? refresh() : signUp(), 12000).then(function (v) { authP = null; return v; },
+                                                          function (e) { authP = null; throw e; });
     return authP;
   }
 
@@ -90,9 +96,25 @@ var Net = (function () {
     return api('PATCH', '/rooms/' + code, u);
   }
   function round(code, index, winner, line) {
-    return api('PUT', '/rooms/' + code + '/rounds/' + index, { winner: winner, line: line, at: TS });
+    var u = {};
+    u['rounds/' + index] = { winner: winner, line: line, at: TS };
+    u.finished = true;                       // the room may be reset from now on
+    return api('PATCH', '/rooms/' + code, u).catch(function (e) {
+      if (!e || !e.denied) throw e;
+      // rules that do not know `finished` yet: record the round on its own
+      return api('PUT', '/rooms/' + code + '/rounds/' + index, { winner: winner, line: line, at: TS });
+    });
   }
-  function rematch(code) { return api('PATCH', '/rooms/' + code, { board: null, moves: 0 }); }
+  function finish(code) {
+    return api('PATCH', '/rooms/' + code, { finished: true })
+      .catch(function (e) { if (e && !e.denied) throw e; });
+  }
+  function rematch(code) {
+    return api('PATCH', '/rooms/' + code, { board: null, moves: 0, finished: null }).catch(function (e) {
+      if (!e || !e.denied) throw e;
+      return api('PATCH', '/rooms/' + code, { board: null, moves: 0 });
+    });
+  }
   /* a reaction is one small node the room watches; the id only has to differ
      between two reactions so both sides can tell a new one from the last one */
   function react(code, by, text, ph, id) {
@@ -168,7 +190,7 @@ var Net = (function () {
 
   return {
     auth: auth, uid: function () { return s && s.uid; },
-    create: create, join: join, get: get, move: move, round: round, react: react,
+    create: create, join: join, get: get, move: move, round: round, finish: finish, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };

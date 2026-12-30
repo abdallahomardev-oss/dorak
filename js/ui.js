@@ -195,7 +195,7 @@
   function netErrText(e) {
     if (e && e.full) return 'الغرفة فيها اتنين خلاص';
     if (e && e.notfound) return 'الكود غلط أو الغرفة اتقفلت';
-    return 'مش قادر أوصل، جرب تاني';
+    return 'مش قادر أوصل، جرّب تاني';
   }
   function createRoom() {
     var code = makeCode();
@@ -293,9 +293,13 @@
     return state.seat === 0 ? [x, o] : [o, x];
   }
   function recordRound(room, w) {
-    if (!w) return;                      // draws carry no line to prove, so they add no score
     var idx = Object.keys(room.rounds || {}).length;
-    Net.round(state.room.code, idx, w.player === 0 ? 'X' : 'O', w.line).catch(function () {});
+    if (!w) {                            // a draw adds no score, but it still ends the round
+      Net.finish(state.room.code).catch(function (e) { if (window.console) console.warn('finish', e && (e.status || e.message)); });
+      return;
+    }
+    Net.round(state.room.code, idx, w.player === 0 ? 'X' : 'O', w.line)
+      .catch(function (e) { if (window.console) console.warn('round', e && (e.status || e.message)); });
   }
   function applyRoom(room) {
     if (!room) { gone(); return; }
@@ -735,7 +739,13 @@
       if (state.room.mode === 'online') {
         if (again.dataset.busy) return;
         again.dataset.busy = '1';
-        Net.rematch(state.room.code).catch(function () {}).then(function () { delete again.dataset.busy; });
+        Net.rematch(state.room.code).then(function () {
+          delete again.dataset.busy;
+        }, function (e) {
+          delete again.dataset.busy;
+          if (window.console) console.warn('rematch refused', e && (e.status || e.message));
+          Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
+        });
         return;
       }
       startMatch();
