@@ -17,6 +17,7 @@
     roundDone: false,
     sending: false,
     reactSeeded: false,
+    pendingMove: null,
     screen: 'home'
   };
 
@@ -365,45 +366,41 @@
   }
   function onlineMove(i) {
     var m = state.match;
-    if (!m || m.over || state.sending) return;      // one move in flight, ever
+    if (!m || m.over || state.sending || state.pendingMove != null) return;  // one move at a time
     if (m.cells[i] !== null) return;
     if (m.turn !== state.seat) return;
     state.sending = true;
+    state.pendingMove = i;
     var mark = state.seat === 0 ? 'X' : 'O';
     var tries = 0;
     var unlock = setTimeout(function () {           // dropped connection: unlock and re-read
-      if (!state.sending) return;
-      state.sending = false;
-      Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
-    }, 12000);
+      if (state.pendingMove === null) return;
+      abandon();
+    }, 20000);
     function paint() { var mm = state.match; if (mm) { mm.cells[i] = state.seat; renderBoard(); } }
-    function settle() {                            // give up quietly and take the server's word
-      clearTimeout(unlock);
-      state.sending = false;
-      renderBoard();
+    function done() { state.sending = false; state.pendingMove = null; clearTimeout(unlock); }
+    function abandon() {
+      done();
+      var c = $$('#scr-play .board .cell')[i];
+      if (c) { c.classList.add('refused'); setTimeout(function () { c.classList.remove('refused'); }, 420); }
       Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
     }
     function retry() {
-      if (tries++ >= 3) { settle(); return; }
-      // the counter we sent was stale: read the room, then send the same cell again
+      if (tries++ >= 6) { abandon(); return; }
+      var wait = Math.min(4000, 250 * Math.pow(2, tries - 1));
       setTimeout(function () {
         Net.get(state.room.code).then(function (room) {
-          if (!room) { settle(); return; }
-          applyRoom(room);
-          state.sending = true;                     // applyRoom clears it; keep the lock
-          var mm = state.match;
-          if (!mm || mm.over || mm.cells[i] !== null || mm.turn !== state.seat) { settle(); return; }
-          paint();
+          if (!room) { abandon(); return; }
+          if (room.board && room.board[i] != null) { abandon(); return; }   // someone else took it
+          state.netMoves = room.moves || 0;                                 // fresh counter, keep the mark
           push();
-        }).catch(function () { retry(); });         // still offline: wait and try again
-      }, 250);
+        }).catch(function () { retry(); });
+      }, wait);
     }
     function push() {
-      Net.move(state.room.code, i, mark, state.netMoves).then(function () {
-        clearTimeout(unlock);
-      }).catch(function () { retry(); });
+      Net.move(state.room.code, i, mark, state.netMoves).then(done).catch(retry);
     }
-    paint();
+    paint();                                        // the mark shows at once, before the network
     push();
   }
   function resume() {
@@ -534,8 +531,6 @@
   function setText(el, v) { if (el && el.textContent !== String(v)) el.textContent = v; }
   function renderBoard() {
     syncPhrase();
-    var bd = $('#scr-play .board');
-    if (bd) bd.classList.toggle('waiting', !!state.sending);
     var m = state.match; if (!m) return;
     var mine = (m.turn === state.seat);
     var key = m.cells.join('') + '|' + state.score.join('') + '|' + (mine ? 1 : 0) + '|' +

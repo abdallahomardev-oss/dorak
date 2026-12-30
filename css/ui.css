@@ -33,8 +33,9 @@
 #stage .back:active,#stage .xbtn:active,#stage .xabs:active,
 #stage .back.press,#stage .xbtn.press,#stage .xabs.press{transform:scale(.9)}
 
-/* a move is in flight: the board stops taking taps until the server answers */
-#stage #scr-play .board.waiting{opacity:.92;pointer-events:none}
+/* a move the server would not take: a short shake, then the board settles on the truth */
+#stage #scr-play .cell.refused{animation:refuse .4s ease-in-out}
+@keyframes refuse{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 
 /* a reaction that never reached the other side says so, briefly */
 #stage #scr-play .rnote{display:none;text-align:center;font-size:11px;font-weight:700;color:rgba(27,36,48,.72);margin-top:8px;background:rgba(251,252,252,.9);border:1px solid rgba(27,36,48,.14);border-radius:9px;padding:5px 8px;width:fit-content;margin-left:auto;margin-right:auto}
