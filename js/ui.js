@@ -18,6 +18,7 @@
     sending: false,
     reactSeeded: false,
     pendingMove: null,
+    endToken: 0,
     screen: 'home'
   };
 
@@ -366,8 +367,14 @@
         }
       }
       if (state.room.mode === 'online') writeRound(w);
+      renderBoard();                     // the score and the winning line show at once
     }
-    showEnd();
+    // the win is settled now; the board keeps the winning mark on screen for a
+    // beat so the player sees it land before the result screen takes over
+    var t = state.endToken = (state.endToken || 0) + 1;
+    setTimeout(function () {
+      if (state.endToken === t && state.screen === 'play') showEnd();
+    }, 550);
   }
   function applyRoom(room) {
     if (!room) { gone(); return; }
@@ -413,14 +420,24 @@
     var m = state.match;
     if (!m || fresh) { m = state.match = XO.newMatch(); }
     m.cells = cells;
+    // the snapshot is proof the move landed, even if its own reply was lost:
+    // without this a dropped reply would lock the board for the rest of the game
+    if (state.pendingMove != null && cells[state.pendingMove] != null) cancelPending();
     // a move still waiting for the server keeps its mark on screen: a snapshot
     // that has not seen it yet must not wipe it out
     if (state.pendingMove != null && m.cells[state.pendingMove] === null) m.cells[state.pendingMove] = state.seat;
     m.turn = moves % 2;
-    m.over = !!(w || full);
-    m.winner = w ? w.player : null;
-    m.line = w ? w.line : null;
-    if (fresh) { cancelPending(); state.roundDone = false; state.optScore = false; m.startedAt = Date.now(); }
+    if (fresh) {
+      cancelPending(); state.endToken = (state.endToken || 0) + 1;
+      state.roundDone = false; state.optScore = false; m.startedAt = Date.now();
+      m.over = false; m.winner = null; m.line = null;
+    } else if (w) {
+      m.over = true; m.winner = w.player; m.line = w.line;
+    } else if (!state.roundDone) {
+      m.over = !!full; m.winner = null; m.line = null;
+    }
+    // a finished round keeps its result: a late snapshot that has not seen the
+    // winning move yet must not drop the player back onto the board
     if (state.screen === 'play' || state.screen === 'end') renderBoard();
     if (state.screen !== 'play' && state.screen !== 'end') { show('play'); }
     else if (!m.over && state.screen === 'end') { show('play'); }
@@ -620,6 +637,7 @@
   }
   function startMatch() {
     state.match = XO.newMatch();
+    state.endToken = (state.endToken || 0) + 1;
     state.roundDone = false;
     state.optScore = false;
     show('play');
@@ -662,6 +680,12 @@
     if (turn) {
       var txt = localMode ? ('دور ' + (m.turn === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name))
                           : (mine ? 'دورك' : 'دور ' + state.opp.name);
+      if (m.over) {                       // the round is decided: say it here too
+        txt = m.winner == null ? 'تعادل'
+            : (m.winner === state.seat ? 'كسبت'
+               : (localMode ? (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name)
+                            : (state.opp.name || 'اللاعب التاني')) + ' كسب');
+      }
       if (turn.dataset.t !== txt) { turn.dataset.t = txt; turn.innerHTML = '<i></i> ' + txt; }
     }
   }
