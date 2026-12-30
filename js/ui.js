@@ -271,7 +271,16 @@
       state.roundDone = true;
       m.endedAt = Date.now();
       recordRound(room, w);
+      // the round is written a moment later, so count it here too; the next
+      // snapshot replaces the score with what rounds/ actually holds
+      if (w) state.score[w.player] += 1;
       setTimeout(function () { if (state.screen === 'play') showEnd(); }, 520);
+    }
+    // a snapshot that lands while the end screen is up keeps its numbers current
+    if (state.screen === 'end' && m.over) {
+      var nums = $$('#scr-end .score .num');
+      if (nums[0]) nums[0].textContent = state.score[0];
+      if (nums[1]) nums[1].textContent = state.score[1];
     }
   }
   function onlineMove(i) {

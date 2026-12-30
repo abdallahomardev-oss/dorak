@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <title>دورك — XO</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/ui.css">
@@ -266,7 +266,7 @@
 <!-- play -->
 <section class="scr" id="scr-play" data-screen="play">
 <style>
-#scr-play .pbar{display:flex;align-items:center;gap:9px}#scr-play .xbtn{flex:0 0 28px;width:28px;height:28px;border-radius:99px;border:1.5px solid rgba(27,36,48,.22);display:flex;align-items:center;justify-content:center;background:rgba(251,252,252,.5)}#scr-play .pl{flex:1;display:flex;align-items:center;gap:8px;border-radius:13px;padding:8px 9px;border:1.6px solid var(--line)}#scr-play .pl.on{border:2px solid var(--coral);background:rgba(87,72,127,.10)}#scr-play .pl .av{width:29px;height:29px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-family:"Almarai";font-weight:900;font-size:13px;flex:0 0 29px}#scr-play .pl .nm{font-family:"Almarai";font-weight:700;font-size:11px}#scr-play .pl .sc{font-family:"Almarai";font-weight:900;font-size:16px;margin-right:auto;line-height:1}#scr-play .turn{border:1.6px solid var(--line);border-radius:99px;padding:6px 14px;display:flex;align-items:center;gap:9px;font-family:"Almarai";font-weight:700;font-size:11.5px}#scr-play .turn i{width:6px;height:6px;border-radius:99px;background:var(--coral);display:block}#scr-play .turnwrap{display:flex;justify-content:center;margin-top:14px}#scr-play .middle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px}#scr-play .board{width:344px;height:344px;background:var(--cream);border:2.5px solid var(--ink);border-radius:20px;box-shadow:6px 6px 0 rgba(27,36,48,.18);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);overflow:hidden}#scr-play .cell{display:flex;align-items:center;justify-content:center}#scr-play .cell:nth-child(1), #scr-play .cell:nth-child(2), #scr-play .cell:nth-child(4), #scr-play .cell:nth-child(5), #scr-play .cell:nth-child(7), #scr-play .cell:nth-child(8){border-left:2.5px solid var(--ink)}#scr-play .cell:nth-child(1), #scr-play .cell:nth-child(2), #scr-play .cell:nth-child(3), #scr-play .cell:nth-child(4), #scr-play .cell:nth-child(5), #scr-play .cell:nth-child(6){border-bottom:2.5px solid var(--ink)}#scr-play .cell svg{width:62px;height:62px}#scr-play .quick{display:flex;gap:8px}#scr-play .quick .q{flex:1;height:38px;border:1.4px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:rgba(27,36,48,.6)}#scr-play .quick .q:first-child{border-color:rgba(62,127,121,.45);color:var(--mint)}#scr-play .leave{margin-top:9px;text-align:center;font-size:10px;color:rgba(27,36,48,.3)}#scr-play .code, #scr-play .pl .sc, #scr-play .score .num, #scr-play .hist .h, #scr-play .dash, #scr-play .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
+#scr-play .pbar{display:flex;align-items:center;gap:9px}#scr-play .xbtn{flex:0 0 28px;width:28px;height:28px;border-radius:99px;border:1.5px solid rgba(27,36,48,.22);display:flex;align-items:center;justify-content:center;background:rgba(251,252,252,.5)}#scr-play .pl{flex:1;display:flex;align-items:center;gap:8px;border-radius:13px;padding:8px 9px;border:1.6px solid var(--line)}#scr-play .pl.on{border:2px solid var(--coral);background:rgba(87,72,127,.10)}#scr-play .pl .av{width:29px;height:29px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-family:"Almarai";font-weight:900;font-size:13px;flex:0 0 29px}#scr-play .pl .nm{font-family:"Almarai";font-weight:700;font-size:11px}#scr-play .pl .sc{font-family:"Almarai";font-weight:900;font-size:16px;margin-right:auto;line-height:1}#scr-play .turn{border:1.6px solid var(--line);border-radius:99px;padding:6px 14px;display:flex;align-items:center;gap:9px;font-family:"Almarai";font-weight:700;font-size:11.5px}#scr-play .turn i{width:6px;height:6px;border-radius:99px;background:var(--coral);display:block}#scr-play .turnwrap{display:flex;justify-content:center;margin-top:14px}#scr-play .middle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px}#scr-play .board{width:min(344px,100%);aspect-ratio:1/1;background:var(--cream);border:2.5px solid var(--ink);border-radius:20px;box-shadow:6px 6px 0 rgba(27,36,48,.18);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);overflow:hidden}#scr-play .cell{display:flex;align-items:center;justify-content:center}#scr-play .cell:nth-child(1), #scr-play .cell:nth-child(2), #scr-play .cell:nth-child(4), #scr-play .cell:nth-child(5), #scr-play .cell:nth-child(7), #scr-play .cell:nth-child(8){border-left:2.5px solid var(--ink)}#scr-play .cell:nth-child(1), #scr-play .cell:nth-child(2), #scr-play .cell:nth-child(3), #scr-play .cell:nth-child(4), #scr-play .cell:nth-child(5), #scr-play .cell:nth-child(6){border-bottom:2.5px solid var(--ink)}#scr-play .cell svg{width:62px;height:62px}#scr-play .quick{display:flex;gap:8px}#scr-play .quick .q{flex:1;height:38px;border:1.4px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:rgba(27,36,48,.6)}#scr-play .quick .q:first-child{border-color:rgba(62,127,121,.45);color:var(--mint)}#scr-play .leave{margin-top:9px;text-align:center;font-size:10px;color:rgba(27,36,48,.3)}#scr-play .code, #scr-play .pl .sc, #scr-play .score .num, #scr-play .hist .h, #scr-play .dash, #scr-play .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
 </style>
 <div class="grain"></div>
 <div class="bub" style="right:34px">🥳</div>
@@ -362,5 +362,35 @@
 <script src="js/game.js"></script>
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
+
+<style id="fit">
+/* keeps every screen inside the visible part of a phone, however short it is */
+@media (max-height:740px){
+  .screen{padding-top:16px}
+  #scr-game .hero,#scr-join .hero{height:104px}
+  #scr-game .hero svg,#scr-join .hero svg{width:64px;height:64px}
+  #scr-game h1,#scr-join h1{margin-top:10px;font-size:26px}
+  #scr-game .sub,#scr-join .sub{font-size:12px;line-height:1.65;margin-top:6px}
+  #scr-game .meta,#scr-join .meta{margin-top:10px}
+  #scr-game .body,#scr-join .body{padding:4px 0 10px}
+  #scr-join .nmwrap{margin-top:8px}
+  #scr-wait h2{margin-top:12px;font-size:21px}
+  #scr-wait .lead{margin-top:4px;font-size:11.5px}
+  #scr-wait .codecard{margin-top:10px;padding:10px 13px}
+  #scr-wait .code{font-size:32px;letter-spacing:3px}
+  #scr-wait .rules{margin-top:10px;padding:8px 12px}
+  #scr-wait .rules li{line-height:1.6}
+  #scr-wait .av{width:48px;height:48px;font-size:16px;border-radius:15px}
+  #scr-wait .seat .who{margin-top:5px}
+  #scr-play .board{width:min(296px,100%)}
+  #scr-end .win{font-size:40px}
+  #scr-end .score{margin-top:16px}
+  #scr-end .final{margin-top:12px}
+  #scr-end .miniboard{width:88px;height:88px}
+  #scr-end .tinyfoot{margin-top:6px}
+  #scr-closed .ic{width:54px;height:54px}
+  #scr-closed h1{margin-top:14px}
+}
+</style>
 </body>
 </html>
