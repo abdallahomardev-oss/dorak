@@ -682,7 +682,7 @@
                           : (mine ? 'دورك' : 'دور ' + state.opp.name);
       if (m.over) {                       // the round is decided: say it here too
         txt = m.winner == null ? 'تعادل'
-            : (m.winner === state.seat ? 'كسبت'
+            : (m.winner === state.seat ? (state.me.gender === 'f' ? 'كسبت' : 'كسب')
                : (localMode ? (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name)
                             : (state.opp.name || 'اللاعب التاني')) + ' كسب');
       }
@@ -830,7 +830,9 @@
                         (wg === 'f' ? ' كسبت' : ' كسب');
     } else {
       var fem = state.opp.gender === 'f';
-      win.textContent = won ? 'كسبت' : (state.opp.name || 'اللاعب التاني') + (fem ? ' كسبت' : ' كسب');
+      var mineF = state.me.gender === 'f';
+      win.textContent = won ? (mineF ? 'كسبت' : 'كسب')
+                            : (state.opp.name || 'اللاعب التاني') + (fem ? ' كسبت' : ' كسب');
     }
     var nums = $$('#scr-end .score .num');
     if (nums[0]) nums[0].textContent = state.score[0];
