@@ -1,0 +1,133 @@
+/* دورك — transport over Firebase Realtime Database (REST + server-sent events).
+   No SDK: the whole protocol is fetch + EventSource.
+   Everything that decides a game outcome lives in rules.json, not here. */
+var Net = (function () {
+  var KEY = 'AIzaSyCR5zgGc0ZD_XfTviko3bLat5GnGFii5Mg';
+  var DB = 'https://dorak-fbd92-default-rtdb.europe-west1.firebasedatabase.app';
+  var SKEY = 'dorak.auth.v1';
+  var RKEY = 'dorak.room.v1';
+  var s = null;
+
+  function readLS(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function writeLS(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  /* ---------- anonymous auth ---------- */
+  function signUp() {
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + KEY, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ returnSecureToken: true })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.idToken) throw new Error('auth: ' + ((j.error && j.error.message) || 'failed'));
+      s = { uid: j.localId, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + 50 * 60 * 1000 };
+      writeLS(SKEY, s);
+      return s;
+    });
+  }
+  function refresh() {
+    var cur = s || readLS(SKEY);
+    if (!cur || !cur.refreshToken) return signUp();
+    return fetch('https://securetoken.googleapis.com/v1/token?key=' + KEY, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(cur.refreshToken)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.id_token) return signUp();
+      s = { uid: j.user_id, idToken: j.id_token, refreshToken: j.refresh_token, exp: Date.now() + 50 * 60 * 1000 };
+      writeLS(SKEY, s);
+      return s;
+    });
+  }
+  function auth() {
+    s = s || readLS(SKEY);
+    if (s && s.exp > Date.now() + 60000) return Promise.resolve(s);
+    return s ? refresh() : signUp();
+  }
+
+  /* ---------- raw REST ---------- */
+  async function api(method, path, body, retried) {
+    var a = await auth();
+    var res = await fetch(DB + path + '.json?auth=' + encodeURIComponent(a.idToken), {
+      method: method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    var txt = await res.text();
+    // the database answers 401 both for an expired token and for a refused rule:
+    // only the first one is worth a token refresh, the second one is a real answer
+    if (res.status === 401 && !retried && /expired|invalid|credential/i.test(txt)) {
+      await refresh();
+      return api(method, path, body, true);
+    }
+    if (!res.ok) {
+      var e = new Error('http ' + res.status);
+      e.status = res.status;
+      e.denied = (res.status === 401 || res.status === 403);
+      throw e;
+    }
+    return txt ? JSON.parse(txt) : null;
+  }
+  var TS = { '.sv': 'timestamp' };
+
+  /* ---------- rooms ---------- */
+  function create(code, me) {
+    return api('PUT', '/rooms/' + code, {
+      createdAt: TS,
+      host: { uid: s.uid, name: me.name, gender: me.gender },
+      moves: 0
+    });
+  }
+  function join(code, me) {
+    return api('PUT', '/rooms/' + code + '/guest', { uid: s.uid, name: me.name, gender: me.gender });
+  }
+  function get(code) { return api('GET', '/rooms/' + code); }
+  function move(code, cell, mark, moves) {
+    var u = {}; u['board/' + cell] = mark; u.moves = moves + 1;
+    return api('PATCH', '/rooms/' + code, u);
+  }
+  function round(code, index, winner, line) {
+    return api('PUT', '/rooms/' + code + '/rounds/' + index, { winner: winner, line: line, at: TS });
+  }
+  function rematch(code) { return api('PATCH', '/rooms/' + code, { board: null, moves: 0 }); }
+  function close(code) { return api('DELETE', '/rooms/' + code); }
+
+  /* ---------- live updates ---------- */
+  function subscribe(code, onData, onGone) {
+    var es = null, timer = null, alive = true;
+    function pull() {
+      if (!alive) return;
+      get(code).then(function (room) {
+        if (room === null) { onGone && onGone(); return; }
+        onData(room);
+      }).catch(function () {});
+    }
+    function kick() { clearTimeout(timer); timer = setTimeout(pull, 120); }
+    async function open() {
+      var a = await auth();
+      if (!alive) return;
+      es = new EventSource(DB + '/rooms/' + code + '.json?auth=' + encodeURIComponent(a.idToken));
+      ['put', 'patch'].forEach(function (ev) { es.addEventListener(ev, kick); });
+      es.addEventListener('cancel', function () { onGone && onGone(); });
+      es.addEventListener('auth_revoked', function () {
+        try { es.close(); } catch (e) {}
+        refresh().then(function () { if (alive) open(); }).catch(function () {});
+      });
+      es.onopen = pull;
+      es.onerror = function () { /* EventSource retries on its own */ };
+    }
+    open().catch(function () {});
+    pull();
+    return {
+      stop: function () { alive = false; clearTimeout(timer); try { es && es.close(); } catch (e) {} }
+    };
+  }
+
+  /* ---------- session helpers ---------- */
+  function rememberRoom(v) { writeLS(RKEY, v); }
+  function lastRoom() { return readLS(RKEY); }
+
+  return {
+    auth: auth, uid: function () { return s && s.uid; },
+    create: create, join: join, get: get, move: move, round: round,
+    rematch: rematch, close: close, subscribe: subscribe,
+    rememberRoom: rememberRoom, lastRoom: lastRoom
+  };
+})();

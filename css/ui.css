@@ -1,0 +1,18 @@
+/* additions that the approved mocks did not need (real inputs, reactions, disabled states) */
+#stage .primary.off{background:rgba(27,36,48,.10);color:rgba(27,36,48,.34);border-color:rgba(27,36,48,.13);box-shadow:none;pointer-events:none}
+#stage .gopt.on{background:rgba(87,72,127,.10);border-color:rgba(87,72,127,.55);color:var(--coral)}
+#stage input.nmin{width:100%;font-family:inherit;font-size:13.5px;color:var(--ink);outline:none;background:var(--cream);border:1.6px solid rgba(27,36,48,.2);border-radius:12px;height:46px;padding:0 14px;direction:rtl}
+#stage input.nmin::placeholder{color:rgba(27,36,48,.42)}
+#stage .coderow .codebox span.filled{color:var(--ink);font-weight:700}
+#stage .coderow .codebox{font-family:"IBM Plex Sans","Almarai",sans-serif}
+#stage .rrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;width:344px;margin:0 auto;padding:9px 10px;background:var(--cream);border:1.6px solid rgba(27,36,48,.16);border-radius:15px;box-shadow:3px 3px 0 rgba(27,36,48,.10)}
+#stage .rb{width:30px;height:30px;border-radius:10px;border:1.2px solid rgba(27,36,48,.10);background:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;flex:0 0 30px;cursor:pointer;user-select:none}
+#stage .rb:active{transform:translateY(1px)}
+#stage .rp{flex:1 1 calc(50% - 3px);height:30px;padding:0 6px;border-radius:10px;border:1.2px solid rgba(27,36,48,.10);background:#fff;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;color:rgba(27,36,48,.72);white-space:nowrap;cursor:pointer;user-select:none}
+#stage .bub{position:absolute;top:152px;min-width:52px;height:40px;padding:0 9px;border-radius:14px;background:var(--cream);
+  border:1.6px solid rgba(27,36,48,.16);box-shadow:3px 3px 0 rgba(27,36,48,.10);display:none;align-items:center;justify-content:center;
+  font-size:19px;z-index:5;font-family:"Almarai",sans-serif;transition:opacity .18s}
+#stage .bub.on{display:flex}
+#stage .bub.ph{font-size:10.5px;font-weight:700;color:rgba(27,36,48,.8);padding:0 11px}
+#stage .localplay{position:absolute;left:0;right:0;bottom:104px;text-align:center;font-size:11.5px;font-weight:700;color:var(--mint);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:rgba(62,127,121,.4)}
+#stage .mc.w svg{opacity:1}

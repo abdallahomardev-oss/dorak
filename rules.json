@@ -1,0 +1,46 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ( (!data.exists() && $code.matches(/^[A-Z0-9]{4}$/) && newData.child('host/uid').val() === auth.uid) || (newData.val() === null && (data.child('host/uid').val() === auth.uid || data.child('guest/uid').val() === auth.uid)) )",
+
+        "createdAt": { ".validate": "newData.isNumber()" },
+
+        "host": {
+          ".validate": "newData.hasChildren(['uid','name','gender']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 24 && (newData.child('gender').val() === 'm' || newData.child('gender').val() === 'f')"
+        },
+
+        "guest": {
+          ".write": "auth != null && !data.exists() && data.parent().child('host/uid').val() != null && data.parent().child('host/uid').val() !== auth.uid && newData.child('uid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['uid','name','gender']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 24 && (newData.child('gender').val() === 'm' || newData.child('gender').val() === 'f')"
+        },
+
+        "moves": {
+          ".validate": "newData.isNumber()",
+          ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val()) && ( (newData.val() === data.val() + 1 && newData.val() <= 9) || (newData.val() === 0 && data.val() >= 5 && newData.parent().child('board').val() === null) )"
+        },
+
+        "board": {
+          ".write": "auth != null && newData.val() === null && (data.parent().child('rounds').val() != null || data.parent().child('moves').val() >= 9) && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val())",
+          "$i": {
+            ".validate": "$i.matches(/^[0-8]$/) && (newData.val() === 'X' || newData.val() === 'O')",
+            ".write": "auth != null && data.val() === null && data.parent().parent().child('guest/uid').val() != null && data.parent().parent().child('moves').val() < 9 && newData.parent().parent().child('moves').val() === data.parent().parent().child('moves').val() + 1 && ( (data.parent().parent().child('moves').val() % 2 == 0 && auth.uid === data.parent().parent().child('host/uid').val() && newData.val() === 'X') || (data.parent().parent().child('moves').val() % 2 == 1 && auth.uid === data.parent().parent().child('guest/uid').val() && newData.val() === 'O') )"
+          }
+        },
+
+        "rounds": {
+          "$r": {
+            ".validate": "newData.hasChildren(['winner','line']) && (newData.child('winner').val() === 'X' || newData.child('winner').val() === 'O') && newData.child('line').hasChildren(['0','1','2'])",
+            ".write": "auth != null && !data.exists() && data.parent().parent().child('moves').val() >= 5 && (auth.uid === data.parent().parent().child('host/uid').val() || auth.uid === data.parent().parent().child('guest/uid').val()) && $r.matches(/^[0-9]$/) && data.parent().parent().child('board/' + newData.child('line/0').val()).val() === newData.child('winner').val() && data.parent().parent().child('board/' + newData.child('line/1').val()).val() === newData.child('winner').val() && data.parent().parent().child('board/' + newData.child('line/2').val()).val() === newData.child('winner').val()"
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

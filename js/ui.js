@@ -1,0 +1,567 @@
+/* دورك — XO, local two-player build.
+   Screens are static markup; this file only wires state and input.
+   Room/transport is isolated in state.room so a real backend can replace it later. */
+(function () {
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  var state = {
+    me: { name: '', gender: null },
+    opp: { name: '', gender: null },
+    room: { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null },
+    game: 'xo',
+    score: [0, 0],
+    match: null,
+    seat: 0,            // 0 = host/X, 1 = guest/O
+    netMoves: 0,
+    roundDone: false,
+    sending: false,
+    screen: 'home'
+  };
+
+  var XSVG = '', OSVG = '';
+
+  /* ---------- which games are on ----------
+     The five other games stay in the markup. Flip a flag to bring one back:
+     no markup or CSS change is needed. HOME_GAMES shows the games block on
+     the home screen again. */
+  var GAMES = { xo: true, four: false, rps: false, truth: false, ships: false, memory: false };
+  var HOME_GAMES = false;
+  function applyGames() {
+    $$('#home-games [data-game], #scr-create .list [data-game]').forEach(function (el) {
+      el.hidden = !GAMES[el.dataset.game];
+    });
+    var box = $('#home-games');
+    if (box) box.hidden = !HOME_GAMES;
+  }
+
+  /* ---------- screens ---------- */
+  function show(id) {
+    state.screen = id;
+    $$('.scr').forEach(function (s) { s.classList.toggle('on', s.id === 'scr-' + id); });
+    if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
+    if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
+    if (id === 'wait') { syncWait(); }
+    if (id === 'play') { renderBoard(); }
+  }
+
+  function initial(name) { return (name || '؟').trim().charAt(0); }
+
+  /* ---------- home ---------- */
+  var typed = '';
+  function renderCodeBoxes() {
+    var boxes = $$('#scr-home .coderow .codebox');
+    boxes.forEach(function (b) {
+      var spans = $$('span', b);
+      spans.forEach(function (s, i) { s.textContent = typed[i] || ''; s.classList.toggle('filled', !!typed[i]); });
+      var first = spans[0];
+      if (first) first.classList.toggle('cur', typed.length === 0);
+    });
+    var go = $('#scr-home .codego');
+    if (go) go.classList.toggle('off', typed.length !== 4);
+  }
+  function wireHome() {
+    var home = $('#scr-home');
+    document.addEventListener('keydown', function (e) {
+      if (state.screen !== 'home') return;
+      if (/^[a-zA-Z0-9]$/.test(e.key) && typed.length < 4) { typed += e.key.toUpperCase(); renderCodeBoxes(); }
+      else if (e.key === 'Backspace') { typed = typed.slice(0, -1); renderCodeBoxes(); }
+      else if (e.key === 'Enter' && typed.length === 4) { joinWithCode(typed); }
+    });
+    var go = $('#scr-home .codego');
+    if (go) go.addEventListener('click', function () { if (typed.length === 4) joinWithCode(typed); });
+    var create = $('#scr-home .primary');
+    if (create) create.addEventListener('click', function () { state.room.mode = 'online'; show('game'); });
+    var local = $('#home-local');
+    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; show('game'); });
+    $$('#scr-home .grid .tile').forEach(function (t, i) {
+      if (i === 0) { t.addEventListener('click', function () { state.room.mode = 'online'; show('game'); }); }
+
+    });
+    renderCodeBoxes();
+  }
+  function homeErr(msg) {
+    var el = $('#home-err');
+    if (!el) return;
+    if (!msg) { el.hidden = true; return; }
+    el.lastChild.textContent = ' ' + msg;
+    el.hidden = false;
+  }
+  function joinWithCode(code) {
+    homeErr(null);
+    state.room.code = code;
+    state.room.mode = 'online';
+    state.room.role = 'guest';
+    state.room.open = false;
+    show('join');
+  }
+
+  /* ---------- game info ---------- */
+  function wireGame() {
+    var g = $('#scr-game');
+    var go = $('#scr-game .primary');
+    if (go) go.addEventListener('click', function () {
+      if (state.room.mode === 'local') { startLocal(); return; }
+      show('create');
+    });
+    var back = $('#scr-game .ghost-btn, #scr-game .back, #scr-game .x');
+    if (back) back.addEventListener('click', function () { show('home'); });
+  }
+
+  /* ---------- create ---------- */
+  function syncCreate() {
+    var name = $('#scr-create input.nmin');
+    if (name) name.value = state.me.name || '';
+    $$('#scr-create .gopt').forEach(function (p) { p.classList.toggle('on', p.dataset.g === state.me.gender); });
+    var btn = $('#scr-create .bottom .primary');
+    if (btn) btn.classList.toggle('off', !(state.me.name && state.me.gender));
+  }
+  function wireCreate() {
+    var name = $('#scr-create input.nmin');
+    if (name) name.addEventListener('input', function () { state.me.name = name.value.trim(); syncCreate(); });
+    $$('#scr-create .gopt').forEach(function (p) {
+      p.dataset.g = p.textContent.trim() === 'بنت' ? 'f' : 'm';
+      p.addEventListener('click', function () { state.me.gender = p.dataset.g; syncCreate(); });
+    });
+    var rows = $$('#scr-create .list .row');
+    rows.forEach(function (r, i) {
+      if (i === 0) r.addEventListener('click', function () { state.game = 'xo'; });
+
+    });
+    var back = $('#scr-create .top .back');
+    if (back) back.addEventListener('click', function () { show('home'); });
+    var btn = $('#scr-create .bottom .primary');
+    if (btn) btn.addEventListener('click', function () {
+      if (!(state.me.name && state.me.gender)) return;
+      if (btn.dataset.busy) return;
+      btn.dataset.busy = '1';
+      createRoom().then(function () { delete btn.dataset.busy; },
+                        function (e) { delete btn.dataset.busy; show('home'); homeErr(netErrText(e)); });
+    });
+  }
+  function makeCode() {
+    var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
+    for (var i = 0; i < 4; i++) s += A.charAt(Math.floor(Math.random() * A.length));
+    return s;
+  }
+
+  /* ---------- online room (Firebase RTDB) ---------- */
+  function netErrText(e) {
+    if (e && e.full) return 'الغرفة فيها اتنين خلاص';
+    if (e && e.notfound) return 'الكود غلط أو الغرفة اتقفلت';
+    return 'مش قادر أوصل، جرب تاني';
+  }
+  function createRoom() {
+    return Net.auth().then(function () {
+      return new Promise(function (resolve, reject) {
+        var tries = 0;
+        (function attempt() {
+          var code = makeCode();
+          Net.create(code, state.me).then(function () {
+            state.room = { code: code, open: true, mode: 'online', role: 'host', sub: null, data: null };
+            state.seat = 0;
+            state.score = [0, 0];
+            state.roundDone = false;
+            state.match = null;
+            Net.rememberRoom({ code: code });
+            openRoom();
+            show('wait');
+            resolve();
+          }).catch(function (e) {
+            if (e && e.denied && ++tries < 6) return attempt();
+            reject(e);
+          });
+        })();
+      });
+    });
+  }
+  function joinRoom() {
+    var code = state.room.code;
+    var mine = { name: state.opp.name, gender: state.opp.gender };
+    return Net.auth().then(function () {
+      return Net.get(code);
+    }).then(function (room) {
+      if (!room) { var e = new Error('notfound'); e.notfound = true; throw e; }
+      if (room.guest && room.guest.uid !== Net.uid()) { var f = new Error('full'); f.full = true; throw f; }
+      return Net.join(code, mine).then(function () {
+        state.me = mine;
+        state.room = { code: code, open: false, mode: 'online', role: 'guest', sub: null, data: null };
+        state.seat = 1;
+        state.roundDone = false;
+        state.match = null;
+        Net.rememberRoom({ code: code });
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+        openRoom();
+      });
+    });
+  }
+  function openRoom() {
+    stopRoom();
+    var code = state.room.code;
+    state.room.sub = Net.subscribe(code, function (room) { applyRoom(room); }, function () { gone(); });
+  }
+  function stopRoom() {
+    if (state.room.sub) { state.room.sub.stop(); state.room.sub = null; }
+  }
+  function gone() {
+    stopRoom();
+    Net.rememberRoom(null);
+    state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    show('closed');
+  }
+  function leaveRoom(closeIt) {
+    var code = state.room.code;
+    stopRoom();
+    Net.rememberRoom(null);
+    state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    if (closeIt && code) { Net.close(code).catch(function () {}); }
+    show('closed');
+  }
+  function scoreOf(room) {
+    var x = 0, o = 0, rounds = room.rounds || {};
+    Object.keys(rounds).forEach(function (k) {
+      var w = rounds[k] && rounds[k].winner;
+      if (w === 'X') x++; else if (w === 'O') o++;
+    });
+    return state.seat === 0 ? [x, o] : [o, x];
+  }
+  function recordRound(room, w) {
+    if (!w) return;                      // draws carry no line to prove, so they add no score
+    var idx = Object.keys(room.rounds || {}).length;
+    Net.round(state.room.code, idx, w.player === 0 ? 'X' : 'O', w.line).catch(function () {});
+  }
+  function applyRoom(room) {
+    if (!room) { gone(); return; }
+    state.room.data = room;
+    state.sending = false;
+    var host = room.host || {}, guest = room.guest || {};
+    var mine = state.seat === 0 ? host : guest;
+    var theirs = state.seat === 0 ? guest : host;
+    if (mine && mine.name) state.me = { name: mine.name, gender: mine.gender };
+    if (!room.guest) {
+      state.opp = { name: '', gender: null };
+      state.netMoves = 0;
+      if (state.screen !== 'wait') show('wait'); else syncWait();
+      return;
+    }
+    state.opp = { name: theirs.name || '', gender: theirs.gender || null };
+    state.score = scoreOf(room);
+    var moves = room.moves || 0;
+    var cells = [];
+    for (var i = 0; i < 9; i++) {
+      var v = room.board && room.board[i];
+      cells.push(v === 'X' ? 0 : (v === 'O' ? 1 : null));
+    }
+    var w = XO.winnerOf(cells);
+    var full = cells.every(function (c) { return c !== null; });
+    var fresh = (moves === 0 && state.netMoves !== 0);
+    state.netMoves = moves;
+    var m = state.match;
+    if (!m || fresh) { m = state.match = XO.newMatch(); }
+    m.cells = cells;
+    m.turn = moves % 2;
+    m.over = !!(w || full);
+    m.winner = w ? w.player : null;
+    m.line = w ? w.line : null;
+    if (fresh) { state.roundDone = false; m.startedAt = Date.now(); }
+    if (state.screen === 'play' || state.screen === 'end') renderBoard();
+    if (state.screen !== 'play' && state.screen !== 'end') { show('play'); }
+    else if (!m.over && state.screen === 'end') { show('play'); }
+    if (m.over && !state.roundDone) {
+      state.roundDone = true;
+      m.endedAt = Date.now();
+      recordRound(room, w);
+      setTimeout(function () { if (state.screen === 'play') showEnd(); }, 520);
+    }
+  }
+  function onlineMove(i) {
+    var m = state.match;
+    if (!m || m.over || state.sending) return;
+    if (m.cells[i] !== null) return;
+    if (m.turn !== state.seat) return;
+    state.sending = true;
+    setTimeout(function () { state.sending = false; }, 4000);
+    var mark = state.seat === 0 ? 'X' : 'O';
+    var moves = state.netMoves;
+    m.cells[i] = state.seat;                 // optimistic; the server snapshot is the truth
+    renderBoard();
+    Net.move(state.room.code, i, mark, moves).catch(function () {
+      state.sending = false;
+      Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
+    });
+  }
+  function resume() {
+    var last = Net.lastRoom();
+    if (!last || !last.code) { show('home'); return; }
+    Net.auth().then(function () { return Net.get(last.code); }).then(function (room) {
+      if (!room) { Net.rememberRoom(null); show('home'); return; }
+      var uid = Net.uid();
+      var role = room.host && room.host.uid === uid ? 'host' : (room.guest && room.guest.uid === uid ? 'guest' : null);
+      if (!role) { Net.rememberRoom(null); show('home'); return; }
+      var me = role === 'host' ? room.host : room.guest;
+      state.me = { name: me.name, gender: me.gender };
+      state.room = { code: last.code, open: true, mode: 'online', role: role, sub: null, data: null };
+      state.seat = role === 'host' ? 0 : 1;
+      openRoom();
+      if (!room.guest) { show('wait'); } else { applyRoom(room); }
+    }).catch(function () { show('home'); });
+  }
+
+  /* ---------- waiting ---------- */
+  function syncWait() {
+    var code = $('#scr-wait .code');
+    if (code) code.textContent = state.room.code || '----';
+  }
+  function wireWait() {
+    var copy = $('#scr-wait .share .p');
+    if (copy) copy.addEventListener('click', function () { copyText(state.room.code || ''); });
+    var link = $('#scr-wait .share .g');
+    if (link) link.addEventListener('click', function () {
+      var base = location.href.split('?')[0].split('#')[0];
+      copyText(base + '?room=' + (state.room.code || ''));
+    });
+    var change = $('#scr-wait .gamepick a');
+    if (change) change.addEventListener('click', function () { show('create'); });
+    var cancel = $('#scr-wait .cancel');
+    if (cancel) cancel.addEventListener('click', function () { leaveRoom(true); });
+    var x = $('#scr-wait .top .x');
+    if (x) x.addEventListener('click', function () { leaveRoom(true); });
+
+  }
+  function copyText(t) {
+    if (!t) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).catch(function () {}); }
+  }
+
+  /* ---------- join ---------- */
+  function syncJoin() {
+    var chip = $('#scr-join .head .chip');
+    if (chip) chip.textContent = 'كود ' + (state.room.code || '----');
+    var name = $('#scr-join input.nmin');
+    if (name) name.value = state.opp.name || '';
+    $$('#scr-join .gopt').forEach(function (p) { p.classList.toggle('on', p.dataset.g === state.opp.gender); });
+    var btn = $('#scr-join .acts .primary');
+    if (btn) btn.classList.toggle('off', !(state.opp.name && state.opp.gender));
+  }
+  function wireJoin() {
+    var name = $('#scr-join input.nmin');
+    if (name) name.addEventListener('input', function () { state.opp.name = name.value.trim(); syncJoin(); });
+    $$('#scr-join .gopt').forEach(function (p) {
+      p.dataset.g = p.textContent.trim() === 'بنت' ? 'f' : 'm';
+      p.addEventListener('click', function () { state.opp.gender = p.dataset.g; syncJoin(); });
+    });
+    var back = $('#scr-join .head .back, #scr-join .acts .ghost-btn');
+    if (back) back.addEventListener('click', function () { show(state.room.open ? 'wait' : 'home'); });
+    var btn = $('#scr-join .acts .primary');
+    if (btn) btn.addEventListener('click', function () {
+      if (!(state.opp.name && state.opp.gender)) return;
+      if (state.room.mode !== 'online') { startMatch(); return; }
+      if (btn.dataset.busy) return;
+      btn.dataset.busy = '1';
+      joinRoom().then(function () { delete btn.dataset.busy; },
+                      function (e) { delete btn.dataset.busy; show('home'); homeErr(netErrText(e)); });
+    });
+  }
+
+  /* ---------- play ---------- */
+  function startLocal() {
+    state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    state.seat = 0;
+    state.opp = { name: 'اللاعب التاني', gender: null };
+    state.score = [0, 0];
+    state.roundDone = false;
+    startMatch();
+  }
+  function startMatch() {
+    state.match = XO.newMatch();
+    show('play');
+  }
+  function renderBoard() {
+    var m = state.match; if (!m) return;
+    var cells = $$('#scr-play .board .cell');
+    cells.forEach(function (c, i) {
+      var v = m.cells[i];
+      c.innerHTML = v === 0 ? XSVG : (v === 1 ? OSVG : '');
+      c.classList.toggle('taken', v !== null);
+    });
+    var mine = (m.turn === state.seat);
+    var pls = $$('#scr-play .pbar .pl');
+    if (pls[0]) {
+      $('.sc', pls[0]).textContent = state.score[0];
+      pls[0].classList.toggle('on', mine);
+    }
+    if (pls[1]) {
+      $('.nm', pls[1]).textContent = state.opp.name;
+      $('.av', pls[1]).textContent = initial(state.opp.name);
+      $('.sc', pls[1]).textContent = state.score[1];
+      pls[1].classList.toggle('on', !mine);
+    }
+    var turn = $('#scr-play .turn');
+    if (turn) turn.innerHTML = '<i></i> ' + (mine ? 'دورك' : 'دور ' + state.opp.name);
+  }
+  function wirePlay() {
+    var board = $('#scr-play .board');
+    if (!board) return;
+    // capture the approved marks, then start empty
+    $$('.cell', board).forEach(function (c) {
+      var html = c.innerHTML;
+      if (!html) return;
+      if (/circle/.test(html)) { if (!OSVG) OSVG = html; }
+      else if (/path/.test(html)) { if (!XSVG) XSVG = html; }
+      c.innerHTML = '';
+    });
+    board.addEventListener('click', function (e) {
+      var cell = e.target.closest('.cell'); if (!cell) return;
+      var i = $$('.cell', board).indexOf(cell);
+      if (state.room.mode === 'online') { onlineMove(i); return; }
+      var res = XO.play(state.match, i);
+      if (!res) return;
+      renderBoard();
+      if (res.type === 'win') { state.score[res.player] += 1; setTimeout(showEnd, 520); }
+      else if (res.type === 'draw') { setTimeout(showEnd, 520); }
+    });
+    var x = $('#scr-play .xbtn');
+    if (x) x.addEventListener('click', function () {
+      if (state.room.mode === 'online') { leaveRoom(true); return; }
+      state.room.open = false;
+      show('home');
+    });
+
+    // reaction row: reuse the approved markup, wire it up
+    var row = $('#scr-play .rrow');
+    if (row) {
+      var EMS = ['\ud83d\udc4f','\ud83d\ude02','\ud83d\ude2d','\ud83d\udd25','\ud83e\udd14','\ud83e\udd73','\ud83d\ude0e','\ud83e\udd21'];
+      var rbs = $$('.rb', row);
+      EMS.forEach(function (em, i) {
+        var b = rbs[i]; if (!b) return;
+        b.textContent = em;
+        b.addEventListener('click', function () { bubble(em, false); });
+      });
+      var rps = $$('.rp', row);
+      if (rps[0]) { rps[0].textContent = phrase(); rps[0].addEventListener('click', function () { bubble(rps[0].textContent, true); }); }
+      if (rps[1]) { rps[1].textContent = '\u062d\u0638\u0643 \u062d\u0644\u0648'; rps[1].addEventListener('click', function () { bubble('\u062d\u0638\u0643 \u062d\u0644\u0648', true); }); }
+    }
+    var scr = $('#scr-play .screen');
+    if (scr && !$('#scr-play .bub')) {
+      var bub = document.createElement('div'); bub.className = 'bub'; bub.id = 'bub';
+      scr.appendChild(bub);
+    }
+  }
+  function phrase() {
+    var g = state.opp.gender;
+    return g === 'f' ? 'يا بنت اللعيبة' : 'يا ابن اللعيبة';
+  }
+  var bubbleTimer = null;
+  function bubble(text, isPhrase) {
+    var b = $('#scr-play .bub'); if (!b) return;
+    var mine = state.match && state.match.turn === 0;
+    b.textContent = text;
+    b.className = 'bub on' + (isPhrase ? ' ph' : '');
+    b.style.right = mine ? '34px' : 'auto';
+    b.style.left = mine ? 'auto' : '34px';
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () { b.className = 'bub'; }, 2000);
+  }
+
+  /* ---------- end of match ---------- */
+  function fmt(ms) {
+    var s = Math.max(1, Math.round(ms / 1000));
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+  function showEnd() {
+    var m = state.match;
+    var won = m.winner === state.seat;
+    var win = $('#scr-end .win');
+    if (m.winner === null) {
+      win.textContent = 'تعادل';
+    } else {
+      win.textContent = won ? 'كسبت' : (state.opp.name || 'اللاعب التاني') + ' كسب';
+    }
+    var nums = $$('#scr-end .score .num');
+    if (nums[0]) nums[0].textContent = state.score[0];
+    if (nums[1]) nums[1].textContent = state.score[1];
+    var ns = $$('#scr-end .score .n');
+    if (ns[0]) ns[0].textContent = 'أنت';
+    if (ns[1]) ns[1].textContent = state.opp.name;
+    var avs = $$('#scr-end .score .av');
+    if (avs[1]) avs[1].textContent = initial(state.opp.name);
+    var mcs = $$('#scr-end .miniboard .mc');
+    mcs.forEach(function (c, i) {
+      var v = m.cells[i];
+      c.innerHTML = v === 0 ? XSVG : (v === 1 ? OSVG : '');
+      c.classList.toggle('w', !!(m.line && m.line.indexOf(i) >= 0));
+    });
+    show('end');
+  }
+  function wireEnd() {
+    var again = $('#scr-end .acts .primary');
+    if (again) again.addEventListener('click', function () {
+      if (state.room.mode === 'online') {
+        if (again.dataset.busy) return;
+        again.dataset.busy = '1';
+        Net.rematch(state.room.code).catch(function () {}).then(function () { delete again.dataset.busy; });
+        return;
+      }
+      startMatch();
+    });
+    var other = $('#scr-end .acts .ghost-btn');
+    if (other) other.addEventListener('click', function () {
+      if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('create'); return; }
+      state.room.open = false;
+      show('game');
+    });
+    var x = $('#scr-end .xabs');
+    if (x) x.addEventListener('click', function () {
+      if (state.room.mode === 'online') { leaveRoom(true); return; }
+      state.room.open = false;
+      show('home');
+    });
+  }
+
+  /* ---------- closed ---------- */
+  function wireClosed() {
+    var b = $('#scr-closed .primary, #scr-closed .ghost-btn');
+    if (b) b.addEventListener('click', function () { show('home'); });
+  }
+
+  /* ---------- boot ---------- */
+  function boot() {
+    applyGames();
+    wireHome(); wireGame(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
+    var q = new URLSearchParams(location.search);
+    if (q.get('room')) {
+      var want = (q.get('room') || '').toUpperCase();
+      var last = Net.lastRoom();
+      if (last && last.code === want) { resume(); return; }   // already in this room on this device
+      state.room = { code: want, open: false, mode: 'online', role: 'guest', sub: null, data: null };
+      show('join');
+      return;
+    }
+    if (q.get('screen')) {
+      if (q.get('screen') === 'wait') {
+        state.me = { name: 'عبدالله', gender: 'm' };
+        state.room = { code: '4B7K', open: true };
+      }
+      if (q.get('screen') === 'join') {
+        state.me = { name: 'عبدالله', gender: 'm' };
+        state.room = { code: '4B7K', open: true };
+      }
+      show(q.get('screen'));
+      return;
+    }
+    if (q.get('demo')) {
+      state.me = { name: 'عبدالله', gender: 'm' };
+      state.opp = { name: 'محمود', gender: 'm' };
+      state.room = { code: '4B7K', open: true };
+      state.score = q.get('demo') === 'end' ? [1, 1] : [0, 0];
+      startMatch();
+      if (q.get('demo') === 'end') { state.match.startedAt = Date.now() - 161000; }
+      var cells = $$('#scr-play .board .cell');
+      var seq = q.get('demo') === 'end' ? [3, 0, 4, 1, 5, 2] : [4, 0, 2, 6, 3];
+      seq.forEach(function (i) { cells[i].click(); });
+      return;
+    }
+    resume();
+  }
+  document.addEventListener('DOMContentLoaded', boot);
+})();
