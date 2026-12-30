@@ -37,5 +37,5 @@
 #stage #scr-play .board.waiting{opacity:.92;pointer-events:none}
 
 /* a reaction that never reached the other side says so, briefly */
-#stage #scr-play .rnote{display:none;text-align:center;font-size:10px;font-weight:700;color:rgba(27,36,48,.55);margin-top:6px}
+#stage #scr-play .rnote{display:none;text-align:center;font-size:11px;font-weight:700;color:rgba(27,36,48,.72);margin-top:8px;background:rgba(251,252,252,.9);border:1px solid rgba(27,36,48,.14);border-radius:9px;padding:5px 8px;width:fit-content;margin-left:auto;margin-right:auto}
 #stage #scr-play .rnote.on{display:block}

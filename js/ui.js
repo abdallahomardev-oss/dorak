@@ -366,23 +366,41 @@
     if (m.turn !== state.seat) return;
     state.sending = true;
     var mark = state.seat === 0 ? 'X' : 'O';
-    var moves = state.netMoves;
-    m.cells[i] = state.seat;                 // optimistic; the server snapshot is the truth
-    renderBoard();
-    // stay locked until the room comes back with the move; the timer is only a
-    // safety net for a dropped connection, and it re-reads the room when it fires
-    var unlock = setTimeout(function () {
+    var tries = 0;
+    var unlock = setTimeout(function () {           // dropped connection: unlock and re-read
       if (!state.sending) return;
       state.sending = false;
       Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
     }, 12000);
-    Net.move(state.room.code, i, mark, moves).then(function () {
-      clearTimeout(unlock);
-    }).catch(function () {
+    function paint() { var mm = state.match; if (mm) { mm.cells[i] = state.seat; renderBoard(); } }
+    function settle() {                            // give up quietly and take the server's word
       clearTimeout(unlock);
       state.sending = false;
+      renderBoard();
       Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
-    });
+    }
+    function retry() {
+      if (tries++ >= 3) { settle(); return; }
+      // the counter we sent was stale: read the room, then send the same cell again
+      setTimeout(function () {
+        Net.get(state.room.code).then(function (room) {
+          if (!room) { settle(); return; }
+          applyRoom(room);
+          state.sending = true;                     // applyRoom clears it; keep the lock
+          var mm = state.match;
+          if (!mm || mm.over || mm.cells[i] !== null || mm.turn !== state.seat) { settle(); return; }
+          paint();
+          push();
+        }).catch(function () { retry(); });         // still offline: wait and try again
+      }, 250);
+    }
+    function push() {
+      Net.move(state.room.code, i, mark, state.netMoves).then(function () {
+        clearTimeout(unlock);
+      }).catch(function () { retry(); });
+    }
+    paint();
+    push();
   }
   function resume() {
     var last = Net.lastRoom();
@@ -633,11 +651,11 @@
       .catch(function () {                        // offline: say so instead of hanging
         var b = $('#scr-play .bub');
         if (b) { clearTimeout(bubbleTimer); clearTimeout(fadeTimer); b.className = 'bub'; }
-        reactNote('التفاعل مش وصل');
+        playNote('التفاعل مش وصل');
       });
   }
   var noteTimer = null;
-  function reactNote(msg) {
+  function playNote(msg) {
     var n = $('#scr-play .rnote');
     if (!n) {
       n = document.createElement('div');
