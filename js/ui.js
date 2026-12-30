@@ -42,6 +42,7 @@
   function show(id) {
     state.screen = id;
     $$('.scr').forEach(function (s) { s.classList.toggle('on', s.id === 'scr-' + id); });
+    if (id === 'local') { syncLocalForm(); }
     if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'wait') { syncWait(); }
@@ -146,7 +147,7 @@
     var g = $('#scr-game');
     var go = $('#scr-game .primary');
     if (go) go.addEventListener('click', function () {
-      if (state.room.mode === 'local') { startLocal(); return; }
+      if (state.room.mode === 'local') { show('local'); return; }   // XO picked: names first
       show('create');
     });
     var back = $('#scr-game .ghost-btn, #scr-game .back, #scr-game .x');
@@ -453,27 +454,36 @@
     state.seat = 0;
     state.me = { name: first || 'اللاعب الأول', gender: g1 || 'm' };
     state.opp = { name: second || 'اللاعب التاني', gender: g2 || 'm' };
+    localNames = [first || '', second || ''];
+    localG = [g1 || 'm', g2 || 'm'];
     state.score = [0, 0];
     state.roundDone = false;
     state.reactSeeded = false;
     startMatch();
   }
   var localG = ['m', 'm'];
-  function wireLocal() {
-    var n1 = $('#scr-local .nm1'), n2 = $('#scr-local .nm2'), go = $('#local-go');
-    function paintG() {
-      ['g1', 'g2'].forEach(function (cls, i) {
-        $$('#scr-local .' + cls + ' .gopt').forEach(function (p) {
-          p.classList.toggle('on', p.dataset.g === localG[i]);
-        });
-      });
-    }
-    [['g1', 0], ['g2', 1]].forEach(function (pair) {
-      $$('#scr-local .' + pair[0] + ' .gopt').forEach(function (p) {
-        p.addEventListener('click', function () { localG[pair[1]] = p.dataset.g; paintG(); });
+  var localNames = ['', ''];
+  function paintLocalG() {
+    ['g1', 'g2'].forEach(function (cls, i) {
+      $$('#scr-local .' + cls + ' .gopt').forEach(function (p) {
+        p.classList.toggle('on', p.dataset.g === localG[i]);
       });
     });
-    paintG();
+  }
+  function syncLocalForm() {
+    var n1 = $('#scr-local .nm1'), n2 = $('#scr-local .nm2');
+    if (n1) n1.value = localNames[0] || '';
+    if (n2) n2.value = localNames[1] || '';
+    paintLocalG();
+  }
+  function wireLocal() {
+    var n1 = $('#scr-local .nm1'), n2 = $('#scr-local .nm2'), go = $('#local-go');
+    [['g1', 0], ['g2', 1]].forEach(function (pair) {
+      $$('#scr-local .' + pair[0] + ' .gopt').forEach(function (p) {
+        p.addEventListener('click', function () { localG[pair[1]] = p.dataset.g; paintLocalG(); });
+      });
+    });
+    paintLocalG();
     function start() {
       startLocal((n1 && n1.value || '').trim(), (n2 && n2.value || '').trim(), localG[0], localG[1]);
     }
@@ -678,7 +688,7 @@
     if (other) other.addEventListener('click', function () {
       if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('create'); return; }
       state.room.open = false;
-      show('game');
+      show('game');           // pick a game first, then the names screen
     });
     var x = $('#scr-end .xabs');
     if (x) x.addEventListener('click', function () {
