@@ -28,6 +28,8 @@
      the home screen again. */
   var GAMES = { xo: true, four: false, rps: false, truth: false, ships: false, memory: false };
   var HOME_GAMES = false;
+  /* same-device play needs no reactions: hide the bar, keep the markup */
+  var LOCAL_REACTIONS = false;
   function applyGames() {
     $$('#home-games [data-game], #scr-create .list [data-game]').forEach(function (el) {
       el.hidden = !GAMES[el.dataset.game];
@@ -43,7 +45,16 @@
     if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'wait') { syncWait(); }
-    if (id === 'play') { bubTopCache = null; boardKey = ''; renderBoard(); }
+    if (id === 'play') {
+      bubTopCache = null; boardKey = '';
+      var localMode = state.room.mode === 'local';
+      var hideBar = localMode && !LOCAL_REACTIONS;
+      var playScr = $('#scr-play');
+      var bar = $('#scr-play .rrow');
+      if (playScr) playScr.classList.toggle('no-react', hideBar);
+      if (bar) bar.hidden = hideBar;
+      renderBoard();
+    }
   }
 
   function initial(name) { return (name || '؟').trim().charAt(0); }
@@ -107,7 +118,7 @@
     var create = $('#scr-home .primary');
     if (create) create.addEventListener('click', function () { state.room.mode = 'online'; show('game'); });
     var local = $('#home-local');
-    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; show('game'); });
+    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; show('local'); });
     $$('#scr-home .grid .tile').forEach(function (t, i) {
       if (i === 0) { t.addEventListener('click', function () { state.room.mode = 'online'; show('game'); }); }
 
@@ -418,13 +429,28 @@
   }
 
   /* ---------- play ---------- */
-  function startLocal() {
+  function startLocal(first, second) {
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
     state.seat = 0;
-    state.opp = { name: 'اللاعب التاني', gender: null };
+    state.me = { name: first || 'اللاعب الأول', gender: null };
+    state.opp = { name: second || 'اللاعب التاني', gender: null };
     state.score = [0, 0];
     state.roundDone = false;
+    state.reactSeeded = false;
     startMatch();
+  }
+  function wireLocal() {
+    var n1 = $('#scr-local .nm1'), n2 = $('#scr-local .nm2'), go = $('#local-go');
+    function start() {
+      startLocal((n1 && n1.value || '').trim(), (n2 && n2.value || '').trim());
+    }
+    if (go) go.addEventListener('click', start);
+    [n1, n2].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); start(); } });
+    });
+    var back = $('#scr-local .back');
+    if (back) back.addEventListener('click', function () { show('home'); });
   }
   function startMatch() {
     state.match = XO.newMatch();
@@ -436,7 +462,8 @@
     var m = state.match; if (!m) return;
     var mine = (m.turn === state.seat);
     var key = m.cells.join('') + '|' + state.score.join('') + '|' + (mine ? 1 : 0) + '|' +
-              state.opp.name + '|' + (m.line ? m.line.join('') : '');
+              state.opp.name + '|' + (m.line ? m.line.join('') : '') + '|' +
+              (state.room.mode === 'local' ? 'L' + state.me.name : 'O');
     if (key === boardKey) return;             // nothing changed: touch nothing
     boardKey = key;
     var cells = $$('#scr-play .board .cell');
@@ -449,8 +476,10 @@
       c.classList.toggle('taken', v !== null);
     });
     var pls = $$('#scr-play .pbar .pl');
+    var localMode = state.room.mode === 'local';
     if (pls[0]) {
       if (state.me.name) setText($('.av', pls[0]), initial(state.me.name));
+      setText($('.nm', pls[0]), localMode ? (state.me.name || 'اللاعب الأول') : 'انت');
       setText($('.sc', pls[0]), state.score[0]);
       pls[0].classList.toggle('on', mine);
     }
@@ -462,7 +491,8 @@
     }
     var turn = $('#scr-play .turn');
     if (turn) {
-      var txt = mine ? 'دورك' : 'دور ' + state.opp.name;
+      var txt = localMode ? ('دور ' + (m.turn === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name))
+                          : (mine ? 'دورك' : 'دور ' + state.opp.name);
       if (turn.dataset.t !== txt) { turn.dataset.t = txt; turn.innerHTML = '<i></i> ' + txt; }
     }
   }
@@ -572,8 +602,11 @@
     var m = state.match;
     var won = m.winner === state.seat;
     var win = $('#scr-end .win');
+    var localMode = state.room.mode === 'local';
     if (m.winner === null) {
       win.textContent = 'تعادل';
+    } else if (localMode) {
+      win.textContent = (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : (state.opp.name || 'اللاعب التاني')) + ' كسب';
     } else {
       win.textContent = won ? 'كسبت' : (state.opp.name || 'اللاعب التاني') + ' كسب';
     }
@@ -581,9 +614,10 @@
     if (nums[0]) nums[0].textContent = state.score[0];
     if (nums[1]) nums[1].textContent = state.score[1];
     var ns = $$('#scr-end .score .n');
-    if (ns[0]) ns[0].textContent = 'أنت';
+    if (ns[0]) ns[0].textContent = localMode ? (state.me.name || 'اللاعب الأول') : 'أنت';
     if (ns[1]) ns[1].textContent = state.opp.name;
     var avs = $$('#scr-end .score .av');
+    if (avs[0] && state.me.name) avs[0].textContent = initial(state.me.name);
     if (avs[1]) avs[1].textContent = initial(state.opp.name);
     var mcs = $$('#scr-end .miniboard .mc');
     mcs.forEach(function (c, i) {
@@ -627,7 +661,7 @@
   /* ---------- boot ---------- */
   function boot() {
     applyGames();
-    wireHome(); wireGame(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
+    wireHome(); wireGame(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {
       var want = (q.get('room') || '').toUpperCase();
