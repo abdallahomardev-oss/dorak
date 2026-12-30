@@ -32,3 +32,10 @@
 #stage .rb:active,#stage .rp:active,#stage .rb.press,#stage .rp.press{transform:scale(.93)}
 #stage .back:active,#stage .xbtn:active,#stage .xabs:active,
 #stage .back.press,#stage .xbtn.press,#stage .xabs.press{transform:scale(.9)}
+
+/* a move is in flight: the board stops taking taps until the server answers */
+#stage #scr-play .board.waiting{opacity:.92;pointer-events:none}
+
+/* a reaction that never reached the other side says so, briefly */
+#stage #scr-play .rnote{display:none;text-align:center;font-size:10px;font-weight:700;color:rgba(27,36,48,.55);margin-top:6px}
+#stage #scr-play .rnote.on{display:block}

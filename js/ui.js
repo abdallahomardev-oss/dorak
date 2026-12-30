@@ -361,16 +361,25 @@
   }
   function onlineMove(i) {
     var m = state.match;
-    if (!m || m.over || state.sending) return;
+    if (!m || m.over || state.sending) return;      // one move in flight, ever
     if (m.cells[i] !== null) return;
     if (m.turn !== state.seat) return;
     state.sending = true;
-    setTimeout(function () { state.sending = false; }, 4000);
     var mark = state.seat === 0 ? 'X' : 'O';
     var moves = state.netMoves;
     m.cells[i] = state.seat;                 // optimistic; the server snapshot is the truth
     renderBoard();
-    Net.move(state.room.code, i, mark, moves).catch(function () {
+    // stay locked until the room comes back with the move; the timer is only a
+    // safety net for a dropped connection, and it re-reads the room when it fires
+    var unlock = setTimeout(function () {
+      if (!state.sending) return;
+      state.sending = false;
+      Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
+    }, 12000);
+    Net.move(state.room.code, i, mark, moves).then(function () {
+      clearTimeout(unlock);
+    }).catch(function () {
+      clearTimeout(unlock);
       state.sending = false;
       Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
     });
@@ -503,6 +512,8 @@
   function setText(el, v) { if (el && el.textContent !== String(v)) el.textContent = v; }
   function renderBoard() {
     syncPhrase();
+    var bd = $('#scr-play .board');
+    if (bd) bd.classList.toggle('waiting', !!state.sending);
     var m = state.match; if (!m) return;
     var mine = (m.turn === state.seat);
     var key = m.cells.join('') + '|' + state.score.join('') + '|' + (mine ? 1 : 0) + '|' +
@@ -619,7 +630,26 @@
     var id = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     lastReact = id;                               // so the snapshot does not replay it
     Net.react(state.room.code, state.seat === 0 ? 'X' : 'O', text, isPhrase, id)
-      .catch(function () {});                     // offline: the bubble just stays local
+      .catch(function () {                        // offline: say so instead of hanging
+        var b = $('#scr-play .bub');
+        if (b) { clearTimeout(bubbleTimer); clearTimeout(fadeTimer); b.className = 'bub'; }
+        reactNote('التفاعل مش وصل');
+      });
+  }
+  var noteTimer = null;
+  function reactNote(msg) {
+    var n = $('#scr-play .rnote');
+    if (!n) {
+      n = document.createElement('div');
+      n.className = 'rnote';
+      var row = $('#scr-play .rrow');
+      if (row && row.parentNode) row.parentNode.insertBefore(n, row.nextSibling);
+      else return;
+    }
+    n.textContent = msg;
+    n.classList.add('on');
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(function () { n.classList.remove('on'); }, 2200);
   }
   function bubble(text, isPhrase) {
     var b = $('#scr-play .bub'); if (!b) return;
