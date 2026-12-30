@@ -134,6 +134,24 @@
     el.lastChild.textContent = ' ' + msg;
     el.hidden = false;
   }
+  function joinErr(msg) {
+    var el = $('#join-err');
+    if (!el) return;
+    if (!msg) { el.hidden = true; return; }
+    el.lastChild.textContent = ' ' + msg;
+    el.hidden = false;
+  }
+  function busy(btn, on, label) {
+    if (!btn) return;
+    if (on) {
+      btn.dataset.label = btn.dataset.label || btn.textContent.trim();
+      btn.classList.add('busy');
+      btn.textContent = label || 'بيحمل…';
+    } else {
+      btn.classList.remove('busy');
+      if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    }
+  }
   function joinWithCode(code) {
     homeErr(null);
     state.room.code = code;
@@ -193,6 +211,12 @@
   }
 
   /* ---------- online room (Firebase RTDB) ---------- */
+  function joinErrText(e) {
+    if (e && e.notfound) return 'الكود غلط أو الغرفة اتقفلت';
+    if (e && e.full) return 'الغرفة فيها اتنين خلاص';
+    if (e && (e.timeout || e.status === 0)) return 'النت بطيء، جرّب تاني';
+    return 'مش قادر أوصل، جرّب تاني';
+  }
   function netErrText(e) {
     if (e && e.full) return 'الغرفة فيها اتنين خلاص';
     if (e && e.notfound) return 'الكود غلط أو الغرفة اتقفلت';
@@ -270,6 +294,7 @@
     if (state.room.sub) { state.room.sub.stop(); state.room.sub = null; }
   }
   function gone() {
+    cancelPending();
     stopRoom();
     Net.rememberRoom(null);
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
@@ -279,6 +304,7 @@
   }
   function leaveRoom(closeIt) {
     var code = state.room.code;
+    cancelPending();
     stopRoom();
     Net.rememberRoom(null);
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
@@ -293,14 +319,55 @@
     });
     return state.seat === 0 ? [x, o] : [o, x];
   }
-  function recordRound(room, w) {
-    var idx = Object.keys(room.rounds || {}).length;
-    if (!w) {                            // a draw adds no score, but it still ends the round
-      Net.finish(state.room.code).catch(function (e) { if (window.console) console.warn('finish', e && (e.status || e.message)); });
-      return;
+  function writeRound(w) {
+    var idx = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
+    var tries = 0, done = false, ftries = 0;
+    // a reset (rematch) is only allowed once the room says it is finished, so
+    // that write is as load-bearing as the round itself
+    function ensureFinished() {
+      if (!state.room || !state.room.code) return;
+      if ((state.room.data || {}).finished === true) return;
+      Net.finishStrict(state.room.code).then(function () {
+        if (state.room && state.room.code) state.room.data = state.room.data || {};
+      }).catch(function () {
+        if (ftries++ >= 12) return;
+        setTimeout(ensureFinished, Math.min(4000, 500 * Math.pow(2, Math.min(ftries - 1, 4))));
+      });
     }
-    Net.round(state.room.code, idx, w.player === 0 ? 'X' : 'O', w.line)
-      .catch(function (e) { if (window.console) console.warn('round', e && (e.status || e.message)); });
+    function go() {
+      if (done || !state.room || !state.room.code) return;
+      var room = state.room.data || {};
+      if (room.rounds && room.rounds[idx]) { done = true; ensureFinished(); return; }   // already on the server
+      var p = w ? Net.round(state.room.code, idx, w.player === 0 ? 'X' : 'O', w.line)
+                : Net.finishStrict(state.room.code);
+      p.then(function () { done = true; ensureFinished(); }).catch(function (e) {
+        if (tries++ >= 10) { if (window.console) console.warn('round write gave up', e && (e.status || e.message)); return; }
+        setTimeout(go, Math.min(4000, 400 * Math.pow(2, Math.min(tries - 1, 4))));
+      });
+    }
+    go();
+  }
+  // the end is decided on the board we can see, in the same frame; the server
+  // write follows in the background and never takes the screen back
+  function settleEnd(w) {
+    var m = state.match;
+    if (!m) return;
+    m.over = true;
+    m.winner = w ? w.player : null;
+    m.line = w ? w.line : null;
+    m.endedAt = Date.now();
+    if (!state.roundDone) {
+      state.roundDone = true;
+      if (w) {
+        state.score[(w.player === state.seat) ? 0 : 1] += 1;   // score is seat-ordered: me first
+        if (state.room.mode === 'online') {
+          state.optScore = true;
+          state.optBase = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
+        }
+      }
+      if (state.room.mode === 'online') writeRound(w);
+    }
+    showEnd();
   }
   function applyRoom(room) {
     if (!room) { gone(); return; }
@@ -326,7 +393,13 @@
       return;
     }
     state.opp = { name: theirs.name || '', gender: theirs.gender || null };
-    state.score = scoreOf(room);
+    var srvScore = scoreOf(room);
+    if (state.optScore) {
+      // the round we just won may not be on the server yet: do not drop it
+      if (Object.keys(room.rounds || {}).length > (state.optBase || 0)) state.optScore = false;
+      else srvScore = [Math.max(srvScore[0], state.score[0]), Math.max(srvScore[1], state.score[1])];
+    }
+    state.score = srvScore;
     var moves = room.moves || 0;
     var cells = [];
     for (var i = 0; i < 9; i++) {
@@ -340,29 +413,29 @@
     var m = state.match;
     if (!m || fresh) { m = state.match = XO.newMatch(); }
     m.cells = cells;
+    // a move still waiting for the server keeps its mark on screen: a snapshot
+    // that has not seen it yet must not wipe it out
+    if (state.pendingMove != null && m.cells[state.pendingMove] === null) m.cells[state.pendingMove] = state.seat;
     m.turn = moves % 2;
     m.over = !!(w || full);
     m.winner = w ? w.player : null;
     m.line = w ? w.line : null;
-    if (fresh) { state.roundDone = false; m.startedAt = Date.now(); }
+    if (fresh) { cancelPending(); state.roundDone = false; state.optScore = false; m.startedAt = Date.now(); }
     if (state.screen === 'play' || state.screen === 'end') renderBoard();
     if (state.screen !== 'play' && state.screen !== 'end') { show('play'); }
     else if (!m.over && state.screen === 'end') { show('play'); }
-    if (m.over && !state.roundDone) {
-      state.roundDone = true;
-      m.endedAt = Date.now();
-      recordRound(room, w);
-      // the round is written a moment later, so count it here too; the next
-      // snapshot replaces the score with what rounds/ actually holds
-      if (w) state.score[w.player] += 1;
-      setTimeout(function () { if (state.screen === 'play') showEnd(); }, 520);
-    }
+    if (m.over && !state.roundDone) settleEnd(w ? { player: w.player, line: w.line } : null);
     // a snapshot that lands while the end screen is up keeps its numbers current
     if (state.screen === 'end' && m.over) {
       var nums = $$('#scr-end .score .num');
       if (nums[0]) nums[0].textContent = state.score[0];
       if (nums[1]) nums[1].textContent = state.score[1];
     }
+  }
+  function cancelPending() {
+    state.pendingMove = null;
+    state.sending = false;
+    if (state.pendingTimer) { clearTimeout(state.pendingTimer); state.pendingTimer = null; }
   }
   function onlineMove(i) {
     var m = state.match;
@@ -373,35 +446,44 @@
     state.pendingMove = i;
     var mark = state.seat === 0 ? 'X' : 'O';
     var tries = 0;
-    var unlock = setTimeout(function () {           // dropped connection: unlock and re-read
-      if (state.pendingMove === null) return;
-      abandon();
-    }, 20000);
-    function paint() { var mm = state.match; if (mm) { mm.cells[i] = state.seat; renderBoard(); } }
-    function done() { state.sending = false; state.pendingMove = null; clearTimeout(unlock); }
-    function abandon() {
-      done();
-      var c = $$('#scr-play .board .cell')[i];
-      if (c) { c.classList.add('refused'); setTimeout(function () { c.classList.remove('refused'); }, 420); }
-      Net.get(state.room.code).then(function (room) { if (room) applyRoom(room); }).catch(function () {});
+    function paint() { var mm = state.match; if (mm && mm.cells[i] === null) { mm.cells[i] = state.seat; renderBoard(); } }
+    function alive() { return state.pendingMove === i && state.room && state.room.code; }
+    function stop() { cancelPending(); }
+    function later() {
+      if (!alive()) return;
+      tries++;
+      var wait = Math.min(4500, 250 * Math.pow(2, Math.min(tries - 1, 5)));
+      state.pendingTimer = setTimeout(attempt, wait);
     }
-    function retry() {
-      if (tries++ >= 6) { abandon(); return; }
-      var wait = Math.min(4000, 250 * Math.pow(2, tries - 1));
-      setTimeout(function () {
-        Net.get(state.room.code).then(function (room) {
-          if (!room) { abandon(); return; }
-          if (room.board && room.board[i] != null) { abandon(); return; }   // someone else took it
-          state.netMoves = room.moves || 0;                                 // fresh counter, keep the mark
-          push();
-        }).catch(function () { retry(); });
-      }, wait);
+    function attempt() {
+      state.pendingTimer = null;
+      if (!alive()) return;
+      Net.get(state.room.code).then(function (room) {
+        if (!alive()) return;
+        if (!room) { stop(); gone(); return; }                                  // room closed
+        if (room.board && room.board[i] != null) { stop(); applyRoom(room); return; }  // already settled there
+        var mv = room.moves || 0;
+        if (mv !== state.netMoves) {                                            // the round moved on
+          var mm = state.match;
+          if (!mm || mm.cells[i] === null) { stop(); applyRoom(room); return; }
+        }
+        state.netMoves = mv;                                                    // fresh counter, same mark
+        send();
+      }).catch(function () { later(); });
     }
-    function push() {
-      Net.move(state.room.code, i, mark, state.netMoves).then(done).catch(retry);
+    function send() {
+      if (!alive()) return;
+      Net.move(state.room.code, i, mark, state.netMoves).then(function () {
+        if (!alive()) return;
+        stop();                                                                 // the snapshot confirms it
+      }).catch(function () { later(); });
     }
     paint();                                        // the mark shows at once, before the network
-    push();
+    var mm = state.match;
+    var lw = mm ? XO.winnerOf(mm.cells) : null;
+    var lfull = mm && mm.cells.every(function (c) { return c !== null; });
+    if (lw || lfull) settleEnd(lw ? { player: lw.player, line: lw.line } : null);
+    send();
   }
   function resume() {
     var last = Net.lastRoom();
@@ -467,12 +549,25 @@
     if (back) back.addEventListener('click', function () { show(state.room.open ? 'wait' : 'home'); });
     var btn = $('#scr-join .acts .primary');
     if (btn) btn.addEventListener('click', function () {
-      if (!(state.opp.name && state.opp.gender)) return;
+      if (btn.dataset.busy) return;                                  // one tap, one request
+      if (!(state.opp.name && state.opp.gender)) {
+        joinErr(state.opp.name ? 'اختار ولد أو بنت' : 'اكتب اسمك الأول');
+        return;
+      }
       if (state.room.mode !== 'online') { startMatch(); return; }
-      if (btn.dataset.busy) return;
       btn.dataset.busy = '1';
-      joinRoom().then(function () { delete btn.dataset.busy; },
-                      function (e) { delete btn.dataset.busy; show('home'); homeErr(netErrText(e)); });
+      joinErr(null);
+      busy(btn, true);
+      var slow = setTimeout(function () {
+        joinErr('النت بطيء، لسه بنحاول');
+      }, 3500);
+      function end(msg) {
+        clearTimeout(slow);
+        delete btn.dataset.busy;
+        busy(btn, false);
+        if (msg) joinErr(msg);
+      }
+      joinRoom().then(function () { end(null); }, function (e) { end(joinErrText(e)); });
     });
   }
 
@@ -525,6 +620,8 @@
   }
   function startMatch() {
     state.match = XO.newMatch();
+    state.roundDone = false;
+    state.optScore = false;
     show('play');
   }
   var boardKey = '';
@@ -586,8 +683,8 @@
       var res = XO.play(state.match, i);
       if (!res) return;
       renderBoard();
-      if (res.type === 'win') { state.score[res.player] += 1; setTimeout(showEnd, 520); }
-      else if (res.type === 'draw') { setTimeout(showEnd, 520); }
+      if (res.type === 'win') settleEnd({ player: res.player, line: res.line });
+      else if (res.type === 'draw') settleEnd(null);
     });
     var x = $('#scr-play .xbtn');
     if (x) x.addEventListener('click', function () {

@@ -105,6 +105,7 @@ var Net = (function () {
       return api('PUT', '/rooms/' + code + '/rounds/' + index, { winner: winner, line: line, at: TS });
     });
   }
+  function finishStrict(code) { return api('PATCH', '/rooms/' + code, { finished: true }); }
   function finish(code) {
     return api('PATCH', '/rooms/' + code, { finished: true })
       .catch(function (e) { if (e && !e.denied) throw e; });
@@ -190,7 +191,7 @@ var Net = (function () {
 
   return {
     auth: auth, uid: function () { return s && s.uid; },
-    create: create, join: join, get: get, move: move, round: round, finish: finish, react: react,
+    create: create, join: join, get: get, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };

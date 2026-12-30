@@ -1,5 +1,11 @@
 /* additions that the approved mocks did not need (real inputs, reactions, disabled states) */
 #stage .primary.off{background:rgba(27,36,48,.10);color:rgba(27,36,48,.34);border-color:rgba(27,36,48,.13);box-shadow:none;pointer-events:none}
+/* the join button still answers a tap when it is dim: it says what is missing */
+#stage #scr-join .primary.off{pointer-events:auto;cursor:default}
+/* a button that is working says so, and takes no second tap */
+#stage .primary.busy{pointer-events:none;opacity:.9}
+#stage .primary.busy::before{content:"";display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-top-color:transparent;border-radius:99px;margin-left:8px;vertical-align:-2px;animation:bspin .7s linear infinite}
+@keyframes bspin{to{transform:rotate(360deg)}}
 #stage .gopt.on{background:rgba(87,72,127,.10);border-color:rgba(87,72,127,.55);color:var(--coral)}
 #stage input.nmin{width:100%;font-family:inherit;font-size:16px;color:var(--ink);outline:none;background:var(--cream);border:1.6px solid rgba(27,36,48,.2);border-radius:12px;height:46px;padding:0 14px;direction:rtl}
 #stage input.nmin::placeholder{color:rgba(27,36,48,.42)}
@@ -34,8 +40,6 @@
 #stage .back.press,#stage .xbtn.press,#stage .xabs.press{transform:scale(.9)}
 
 /* a move the server would not take: a short shake, then the board settles on the truth */
-#stage #scr-play .cell.refused{animation:refuse .4s ease-in-out}
-@keyframes refuse{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 
 /* a reaction that never reached the other side says so, briefly */
 #stage #scr-play .rnote{display:none;text-align:center;font-size:11px;font-weight:700;color:rgba(27,36,48,.72);margin-top:8px;background:rgba(251,252,252,.9);border:1px solid rgba(27,36,48,.14);border-radius:9px;padding:5px 8px;width:fit-content;margin-left:auto;margin-right:auto}
