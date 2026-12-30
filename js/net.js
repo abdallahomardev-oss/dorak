@@ -36,10 +36,16 @@ var Net = (function () {
       return s;
     });
   }
+  var authP = null;
   function auth() {
+    // one sign-in at a time: two callers must never end up as two different
+    // anonymous users, or every write after that is refused
+    if (authP) return authP;
     s = s || readLS(SKEY);
     if (s && s.exp > Date.now() + 60000) return Promise.resolve(s);
-    return s ? refresh() : signUp();
+    authP = (s ? refresh() : signUp()).then(function (v) { authP = null; return v; },
+                                            function (e) { authP = null; throw e; });
+    return authP;
   }
 
   /* ---------- raw REST ---------- */
@@ -129,10 +135,8 @@ var Net = (function () {
       try { copy = JSON.parse(JSON.stringify(last)); } catch (err) { kick(); return; }
       if (msg.path === '/' || msg.path === '') {
         if (!msg.data || typeof msg.data !== 'object') { kick(); return; }
-        var keys = Object.keys(msg.data);
-        var slashed = keys.some(function (k) { return k.indexOf('/') >= 0; });
-        if (!slashed) { emit(msg.data); return; }        // the whole room in one go
-        keys.forEach(function (k) { putPath(copy, k, msg.data[k]); });
+        // a root patch carries either plain keys or "board/4"-style paths: fold both
+        Object.keys(msg.data).forEach(function (k) { putPath(copy, k, msg.data[k]); });
       } else {
         putPath(copy, msg.path.replace(/^\//, ''), msg.data);
       }

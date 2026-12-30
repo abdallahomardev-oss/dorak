@@ -197,23 +197,33 @@
     return 'مش قادر أوصل، جرب تاني';
   }
   function createRoom() {
+    var code = makeCode();
+    state.room = { code: code, open: true, mode: 'online', role: 'host', sub: null, data: null };
+    state.seat = 0;
+    state.score = [0, 0];
+    state.roundDone = false;
+    state.match = null;
+    Net.rememberRoom({ code: code });
+    show('wait');                        // the code is readable right away
+    syncWait();
     return Net.auth().then(function () {
       return new Promise(function (resolve, reject) {
         var tries = 0;
         (function attempt() {
-          var code = makeCode();
           Net.create(code, state.me).then(function () {
-            state.room = { code: code, open: true, mode: 'online', role: 'host', sub: null, data: null };
-            state.seat = 0;
-            state.score = [0, 0];
-            state.roundDone = false;
-            state.match = null;
-            Net.rememberRoom({ code: code });
-            openRoom();
-            show('wait');
+            setTimeout(function () { openRoom(); }, 0);   // listen after the screen is drawn
             resolve();
           }).catch(function (e) {
-            if (e && e.denied && ++tries < 6) return attempt();
+            if (e && e.denied && ++tries < 6) {
+              code = makeCode();
+              state.room.code = code;
+              Net.rememberRoom({ code: code });
+              syncWait();
+              return attempt();
+            }
+            Net.rememberRoom(null);
+            state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+            show('create');
             reject(e);
           });
         })();
@@ -224,11 +234,17 @@
     var code = state.room.code;
     var mine = { name: state.opp.name, gender: state.opp.gender };
     return Net.auth().then(function () {
-      return Net.get(code);
-    }).then(function (room) {
-      if (!room) { var e = new Error('notfound'); e.notfound = true; throw e; }
-      if (room.guest && room.guest.uid !== Net.uid()) { var f = new Error('full'); f.full = true; throw f; }
-      return Net.join(code, mine).then(function () {
+      // take the seat first: one round trip instead of two. Only a refusal needs
+      // the extra read, to tell "no such room" from "someone is already in it".
+      return Net.join(code, mine).catch(function (e) {
+        return Net.get(code).then(function (room) {
+          if (!room) { var nf = new Error('notfound'); nf.notfound = true; throw nf; }
+          if (room.guest && room.guest.uid === Net.uid()) return null;   // already ours
+          var f = new Error('full'); f.full = true; throw f;
+        }, function () { throw e; });
+      });
+    }).then(function () {
+      {
         state.me = mine;
         state.room = { code: code, open: false, mode: 'online', role: 'guest', sub: null, data: null };
         state.seat = 1;
@@ -236,8 +252,11 @@
         state.match = null;
         Net.rememberRoom({ code: code });
         try { history.replaceState(null, '', location.pathname); } catch (e) {}
-        openRoom();
-      });
+        state.score = [0, 0];
+        state.roundDone = false;
+        startMatch();                    // the seat is ours: open the table, then listen
+        setTimeout(function () { openRoom(); }, 0);
+      }
     });
   }
   function openRoom() {
@@ -429,20 +448,34 @@
   }
 
   /* ---------- play ---------- */
-  function startLocal(first, second) {
+  function startLocal(first, second, g1, g2) {
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
     state.seat = 0;
-    state.me = { name: first || 'اللاعب الأول', gender: null };
-    state.opp = { name: second || 'اللاعب التاني', gender: null };
+    state.me = { name: first || 'اللاعب الأول', gender: g1 || 'm' };
+    state.opp = { name: second || 'اللاعب التاني', gender: g2 || 'm' };
     state.score = [0, 0];
     state.roundDone = false;
     state.reactSeeded = false;
     startMatch();
   }
+  var localG = ['m', 'm'];
   function wireLocal() {
     var n1 = $('#scr-local .nm1'), n2 = $('#scr-local .nm2'), go = $('#local-go');
+    function paintG() {
+      ['g1', 'g2'].forEach(function (cls, i) {
+        $$('#scr-local .' + cls + ' .gopt').forEach(function (p) {
+          p.classList.toggle('on', p.dataset.g === localG[i]);
+        });
+      });
+    }
+    [['g1', 0], ['g2', 1]].forEach(function (pair) {
+      $$('#scr-local .' + pair[0] + ' .gopt').forEach(function (p) {
+        p.addEventListener('click', function () { localG[pair[1]] = p.dataset.g; paintG(); });
+      });
+    });
+    paintG();
     function start() {
-      startLocal((n1 && n1.value || '').trim(), (n2 && n2.value || '').trim());
+      startLocal((n1 && n1.value || '').trim(), (n2 && n2.value || '').trim(), localG[0], localG[1]);
     }
     if (go) go.addEventListener('click', start);
     [n1, n2].forEach(function (el) {
@@ -606,9 +639,12 @@
     if (m.winner === null) {
       win.textContent = 'تعادل';
     } else if (localMode) {
-      win.textContent = (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : (state.opp.name || 'اللاعب التاني')) + ' كسب';
+      var wg = m.winner === 0 ? state.me.gender : state.opp.gender;
+      win.textContent = (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : (state.opp.name || 'اللاعب التاني')) +
+                        (wg === 'f' ? ' كسبت' : ' كسب');
     } else {
-      win.textContent = won ? 'كسبت' : (state.opp.name || 'اللاعب التاني') + ' كسب';
+      var fem = state.opp.gender === 'f';
+      win.textContent = won ? 'كسبت' : (state.opp.name || 'اللاعب التاني') + (fem ? ' كسبت' : ' كسب');
     }
     var nums = $$('#scr-end .score .num');
     if (nums[0]) nums[0].textContent = state.score[0];
@@ -659,8 +695,26 @@
   }
 
   /* ---------- boot ---------- */
+  var PRESSABLE = '.primary,.ghost-btn,.codego,.gopt,.tile,.row,.rb,.rp,.q,.cell,.back,.xbtn,.xabs,.share .p,.share .g';
+  function wirePress() {
+    /* a touch should look pressed at once: :active on a phone waits for the tap
+       to be recognised, so the class goes on at pointerdown and comes off on release */
+    document.addEventListener('pointerdown', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest(PRESSABLE) : null;
+      if (!el) return;
+      el.classList.add('press');
+      var off = function () { el.classList.remove('press'); };
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        el.addEventListener(ev, off, { once: true });
+      });
+      setTimeout(off, 500);
+    }, true);
+  }
   function boot() {
     applyGames();
+    wirePress();
+    // sign in during the quiet moment after load, so the first button does not pay for it
+    setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
     wireHome(); wireGame(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {

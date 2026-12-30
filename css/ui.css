@@ -17,3 +17,18 @@
 #stage .bub .tx{white-space:nowrap;line-height:1}
 #stage .localplay{position:absolute;left:0;right:0;bottom:104px;text-align:center;font-size:11.5px;font-weight:700;color:var(--mint);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:rgba(62,127,121,.4)}
 #stage .mc.w svg{opacity:1}
+
+/* instant press feedback: the button answers the finger, before any script runs */
+#stage .primary,#stage .ghost-btn,#stage .codego,#stage .gopt,#stage .tile,#stage .row,
+#stage .rb,#stage .rp,#stage .q,#stage .cell,#stage .back,#stage .xbtn,#stage .xabs,
+#stage .share .p,#stage .share .g,#stage .gamepick a,#stage .cancel{
+  transition:transform 90ms ease-out,box-shadow 90ms ease-out;touch-action:manipulation}
+#stage .primary:active,#stage .primary.press{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+#stage .primary.off:active{transform:none;box-shadow:none}
+#stage .ghost-btn:active,#stage .codego:active,#stage .gopt:active,#stage .q:active,
+#stage .ghost-btn.press,#stage .codego.press,#stage .gopt.press,#stage .q.press{transform:scale(.97)}
+#stage .tile:active,#stage .row:active,#stage .tile.press,#stage .row.press{transform:scale(.985)}
+#stage .cell:active,#stage .cell.press{transform:scale(.97)}
+#stage .rb:active,#stage .rp:active,#stage .rb.press,#stage .rp.press{transform:scale(.93)}
+#stage .back:active,#stage .xbtn:active,#stage .xabs:active,
+#stage .back.press,#stage .xbtn.press,#stage .xabs.press{transform:scale(.9)}
