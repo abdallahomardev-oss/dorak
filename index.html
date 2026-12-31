@@ -187,14 +187,42 @@
 <!-- wait -->
 <section class="scr" id="scr-wait" data-screen="wait">
 <style>
-#scr-wait .top{display:flex;align-items:center;justify-content:space-between;height:32px}#scr-wait .top .t{font-family:"Almarai";font-weight:800;font-size:13px;color:var(--soft)}#scr-wait .top .x{width:30px;height:30px;border-radius:99px;border:1.4px solid var(--line);display:flex;align-items:center;justify-content:center}#scr-wait h2{font-family:"Almarai";font-weight:800;font-size:26px;line-height:1.45;margin-top:22px}#scr-wait .lead{font-size:12.5px;line-height:1.8;color:var(--soft);margin-top:8px}#scr-wait .codecard{margin-top:18px;background:var(--cream);border:2px solid var(--ink);border-radius:18px;box-shadow:5px 5px 0 var(--ink);padding:14px 15px 13px}#scr-wait .codecard .lbl{font-family:"Almarai";font-weight:700;font-size:10px;color:#6C7773;text-align:center}#scr-wait .code{margin-top:2px;text-align:center;font-family:"Almarai";font-weight:900;font-size:42px;letter-spacing:5px;color:var(--ink);direction:ltr}#scr-wait .share{margin-top:11px;display:flex;gap:8px}#scr-wait .share .p{flex:1;height:42px;border-radius:11px;background:var(--coral);border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;gap:7px;font-family:"Almarai";font-weight:800;font-size:12px;color:#FBFCFC}#scr-wait .share .g{flex:1;height:42px;border-radius:11px;border:1.6px solid rgba(27,36,48,.3);display:flex;align-items:center;justify-content:center;gap:7px;font-family:"Almarai";font-weight:700;font-size:12px;color:#1B2430}#scr-wait .rules{margin-top:16px;background:var(--cream);border:1.5px solid var(--ink);border-radius:12px;padding:11px 14px;transform:rotate(-1.2deg);box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-wait .rules .h{font-family:"Almarai";font-weight:800;font-size:10.5px;color:#6C7773;margin-bottom:6px}#scr-wait .rules .li{list-style:none;font-size:10.5px;color:#1B2430;line-height:1.85;display:flex;gap:7px;align-items:baseline}#scr-wait .rules li b{font-family:"Almarai";font-weight:700;color:#57487F;font-size:9.5px}#scr-wait .seats{margin:auto 0;display:flex;align-items:flex-start;justify-content:center}#scr-wait .seat{width:104px;text-align:center}#scr-wait .av{width:64px;height:64px;border-radius:20px;margin:0 auto;display:flex;align-items:center;justify-content:center;font-family:"Almarai";font-weight:900;font-size:20px}#scr-wait .av.me{background:var(--coral);color:#FBFCFC;border:2px solid var(--ink);box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-wait .av.wait{background:rgba(27,36,48,.03);border:2px dashed rgba(27,36,48,.3);color:rgba(27,36,48,.4)}#scr-wait .seat .who{margin-top:9px;font-size:10.5px;color:rgba(27,36,48,.5)}#scr-wait .seat .who b{font-family:"Almarai";font-weight:700;color:var(--ink);font-size:11px}#scr-wait .dots{flex:0 0 54px;display:flex;align-items:center;justify-content:center;gap:5px;margin-top:22px}#scr-wait .dots i{width:5px;height:5px;border-radius:99px;background:rgba(27,36,48,.38)}#scr-wait .dots i:nth-child(2){opacity:.6}#scr-wait .dots i:nth-child(3){opacity:.3}#scr-wait .gamepick{display:flex;align-items:center;justify-content:space-between;border:1.6px solid var(--line);border-radius:13px;padding:10px 13px;margin-bottom:9px}#scr-wait .gamepick .l{display:flex;align-items:center;gap:9px}#scr-wait .gamepick .n{font-family:"Almarai";font-weight:800;font-size:12px}#scr-wait .gamepick .m{font-size:9.5px;color:rgba(27,36,48,.45)}#scr-wait .gamepick a{font-size:10.5px;color:var(--mint);text-decoration:none}#scr-wait .cancel{text-align:center;font-size:10.5px;color:rgba(27,36,48,.38)}#scr-wait .code, #scr-wait .pl .sc, #scr-wait .score .num, #scr-wait .hist .h, #scr-wait .dash, #scr-wait .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
+#scr-wait .top{display:flex;align-items:center;justify-content:space-between;height:32px}#scr-wait .top .t{font-family:"Almarai";font-weight:800;font-size:13px;color:var(--soft)}#scr-wait .top .x{width:30px;height:30px;border-radius:99px;border:1.4px solid var(--line);display:flex;align-items:center;justify-content:center}#scr-wait h2{font-family:"Almarai";font-weight:800;font-size:26px;line-height:1.45;margin-top:22px}#scr-wait .lead{font-size:12.5px;line-height:1.8;color:var(--soft);margin-top:8px}#scr-wait .codecard{margin-top:18px;background:var(--cream);border:2px solid var(--ink);border-radius:18px;box-shadow:5px 5px 0 var(--ink);padding:14px 15px 13px}#scr-wait .codecard .lbl{font-family:"Almarai";font-weight:700;font-size:10px;color:#6C7773;text-align:center}#scr-wait .code{margin-top:2px;text-align:center;font-family:"Almarai";font-weight:900;font-size:42px;letter-spacing:5px;color:var(--ink);direction:ltr}#scr-wait .share{margin-top:11px;display:flex;gap:8px}#scr-wait .share .p{flex:1;height:42px;border-radius:11px;background:var(--coral);border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;gap:7px;font-family:"Almarai";font-weight:800;font-size:12px;color:#FBFCFC}#scr-wait .share .g{flex:1;height:42px;border-radius:11px;border:1.6px solid rgba(27,36,48,.3);display:flex;align-items:center;justify-content:center;gap:7px;font-family:"Almarai";font-weight:700;font-size:12px;color:#1B2430}#scr-wait .rules{margin-top:16px;background:var(--cream);border:1.5px solid var(--ink);border-radius:12px;padding:11px 14px;transform:rotate(-1.2deg);box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-wait .rules .h{font-family:"Almarai";font-weight:800;font-size:10.5px;color:#6C7773;margin-bottom:6px}#scr-wait .rules .li{list-style:none;font-size:10.5px;color:#1B2430;line-height:1.85;display:flex;gap:7px;align-items:baseline}#scr-wait .rules li b{font-family:"Almarai";font-weight:700;color:#57487F;font-size:9.5px}#scr-wait .seats{margin:auto 0;display:flex;align-items:flex-start;justify-content:center}#scr-wait .seat{width:104px;text-align:center}#scr-wait .av{width:64px;height:64px;border-radius:20px;margin:0 auto;display:flex;align-items:center;justify-content:center;font-family:"Almarai";font-weight:900;font-size:20px}#scr-wait .av.me{background:var(--coral);color:#FBFCFC;border:2px solid var(--ink);box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-wait .av.wait{background:rgba(27,36,48,.03);border:2px dashed rgba(27,36,48,.3);color:rgba(27,36,48,.4)}#scr-wait .seat .who{margin-top:9px;font-size:10.5px;color:rgba(27,36,48,.5)}#scr-wait .seat .who b{font-family:"Almarai";font-weight:700;color:var(--ink);font-size:11px}#scr-wait .dots{flex:0 0 54px;display:flex;align-items:center;justify-content:center;gap:5px;margin-top:22px}#scr-wait .dots i{width:5px;height:5px;border-radius:99px;background:rgba(27,36,48,.38)}#scr-wait .dots i:nth-child(2){opacity:.6}#scr-wait .dots i:nth-child(3){opacity:.3}#scr-wait .gamepick{display:flex;align-items:center;justify-content:space-between;border:1.6px solid var(--line);border-radius:13px;padding:10px 13px;margin-bottom:9px}#scr-wait .gamepick .l{display:flex;align-items:center;gap:9px}#scr-wait .gamepick .n{font-family:"Almarai";font-weight:800;font-size:12px}#scr-wait .gamepick .m{font-size:9.5px;color:rgba(27,36,48,.45)}#scr-wait .gamepick a{font-size:10.5px;color:var(--mint);text-decoration:none}#scr-wait .av.op{background:var(--mint);color:#FBFCFC;border:2px solid var(--ink);box-shadow:3px 3px 0 rgba(27,36,48,.16)}
+#scr-wait .readline{font-family:"Almarai";font-weight:800;font-size:12.5px;color:var(--ink);margin-top:14px;margin-bottom:-4px}
+/* screen 2 (guest is in): one centred block - label, rules, countdown, both names - no dead gap */
+#scr-wait.joined .readline{margin-top:auto;font-size:clamp(13px,1.9vh,17px);margin-bottom:-2px}
+#scr-wait.joined .rules{margin-top:clamp(12px,1.9vh,18px);padding:clamp(13px,2vh,20px) 18px}
+#scr-wait.joined .rules .h{font-size:clamp(11px,1.4vh,13px);margin-bottom:clamp(6px,1vh,10px)}
+#scr-wait.joined .rules .li{font-size:clamp(11.5px,1.6vh,15.5px);line-height:1.85;gap:9px}
+#scr-wait.joined .rules .li b{font-size:clamp(9.5px,1.3vh,12px)}
+#scr-wait.joined .cd{margin-top:clamp(22px,4vh,40px)}
+#scr-wait.joined .cd .n{font-size:clamp(15px,2.25vh,21px);min-width:26px}
+#scr-wait.joined .cd .t{font-size:clamp(11px,1.4vh,13px)}
+#scr-wait.joined .seats{margin:clamp(14px,2.1vh,22px) 0 auto}
+#scr-wait.joined .seat{width:clamp(100px,14vh,128px)}
+#scr-wait.joined .av{width:clamp(64px,12.3vh,118px);height:clamp(64px,12.3vh,118px);border-radius:clamp(20px,3.5vh,32px);font-size:clamp(20px,3.5vh,34px)}
+#scr-wait.joined .seat .who{margin-top:clamp(8px,1.5vh,14px);font-size:clamp(11px,1.4vh,13px)}
+#scr-wait.joined .seat .who b{font-size:clamp(12px,1.6vh,15px)}
+#scr-wait.joined .dots{margin-top:clamp(24px,4.5vh,42px);flex:0 0 clamp(48px,7vh,64px)}
+#scr-wait.joined .dots i{width:7px;height:7px}
+#scr-wait h2[hidden]{display:none}
+#scr-wait .lead[hidden]{display:none}
+#scr-wait .readline[hidden]{display:none}
+#scr-wait .cd{margin-top:10px;display:flex;align-items:baseline;justify-content:center;gap:6px;color:rgba(27,36,48,.45)}
+#scr-wait .cd .n{font-family:"Almarai";font-weight:800;font-size:14px;line-height:1;min-width:20px;text-align:center}
+#scr-wait .cd .t{font-size:11px}
+#scr-wait .cd .n[hidden]{display:none}
+#scr-wait .cd[hidden]{display:none}
+#scr-wait .gamepick[hidden]{display:none}
+#scr-wait .codecard[hidden]{display:none}
+#scr-wait .cancel{text-align:center;font-size:10.5px;color:rgba(27,36,48,.38)}#scr-wait .code, #scr-wait .pl .sc, #scr-wait .score .num, #scr-wait .hist .h, #scr-wait .dash, #scr-wait .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
 </style>
 <div class="grain"></div>
 <div class="screen">
   <div class="top"><span class="t">الغرفة</span><span class="x"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(27,36,48,.65)" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></span></div>
 
-  <h2>ابعت الكود<br>لصاحبك.</h2>
-  <p class="lead">أول ما يدخل، اللعب يبدأ.</p>
+  <h2 id="wait-h">ابعت الكود<br>لصاحبك.</h2>
+  <p class="lead" id="wait-lead">أول ما يدخل، اللعب يبدأ.</p>
 
   <div class="codecard">
     <div class="lbl">كود الغرفة</div>
@@ -211,15 +239,17 @@
     </div>
   </div>
 
+  <div class="readline" id="wait-read" hidden>اقرأ القواعد</div>
   <div class="rules">
     <div class="h" id="wrules-h">قواعد <span class="xo">XO</span></div>
     <div id="wrules"></div>
   </div>
+  <div class="cd" id="wait-cd" hidden><span class="n">١٠</span><span class="t">ثواني ونبدأ</span></div>
 
   <div class="seats">
-    <div class="seat"><div class="av me">أ</div><div class="who"><b>انت</b></div></div>
+    <div class="seat" id="wseat1"><div class="av me" id="wseat1-av">أ</div><div class="who" id="wseat1-who"><b>انت</b></div></div>
     <div class="dots"><i></i><i></i><i></i></div>
-    <div class="seat"><div class="av wait">؟</div><div class="who">مستنيين صاحبك</div></div>
+    <div class="seat" id="wseat2"><div class="av wait" id="wseat2-av">؟</div><div class="who" id="wseat2-who">مستنيين صاحبك</div></div>
   </div>
 
   <div class="gamepick">

@@ -288,6 +288,9 @@
   }
   function openRoom() {
     stopRoom();
+    state.roundBegun = false;
+    resetCd();
+    Net.primeClock();
     var code = state.room.code;
     state.room.sub = Net.subscribe(code, function (room) { applyRoom(room); }, function () { gone(); });
   }
@@ -297,6 +300,7 @@
   function gone() {
     if (!state.room.code) return;        // I closed it myself: leaveRoom already moved on
     cancelPending();
+    resetCd();
     stopRoom();
     Net.rememberRoom(null);
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
@@ -307,6 +311,8 @@
   function leaveRoom(closeIt) {
     var code = state.room.code;
     cancelPending();
+    resetCd();
+    state.roundBegun = false;
     stopRoom();
     Net.rememberRoom(null);
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
@@ -403,6 +409,38 @@
       return;
     }
     state.opp = { name: theirs.name || '', gender: theirs.gender || null };
+    if (room.game === 'mem' || room.game === 'xo') state.game = room.game;
+    if (!state.roundBegun) {
+      var startAt = room.startAt || 0;
+      if (startAt) {
+        cdUntil = startAt;
+      } else if (!cdFallback) {
+        // the host stamps the shared start time; both sides count from that one number
+        if (state.seat === 0 && !cdAsked) {
+          cdAsked = true;
+          Net.setStart(state.room.code, Net.nowMs() + CD_MS).catch(function () {});
+        }
+        if (!cdWait) {
+          cdWait = setTimeout(function () {
+            cdWait = null;
+            if (!(state.room.data && state.room.data.startAt)) {
+              cdFallback = true;                     // rules not there yet: both fall back locally
+              cdUntil = Net.nowMs() + CD_MS;
+              if (state.room.data) applyRoom(state.room.data);
+            }
+          }, 2500);
+        }
+        if (state.screen !== 'wait') show('wait'); else syncWait();
+        return;
+      }
+      if (cdLeft() > 0) {
+        if (state.screen !== 'wait') show('wait'); else syncWait();
+        runCd(cdUntil);
+        return;
+      }
+      state.roundBegun = true;
+      stopCd();
+    }
     if (room.game === 'mem') { applyMemRoom(room); return; }
     var srvScore = scoreOf(room);
     if (state.optScore) {
@@ -528,6 +566,43 @@
   /* ---------- waiting ---------- */
   var XO_MINI = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>';
   var MEM_MINI = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>';
+  /* ---------- the room countdown: both devices count from the room's own startAt ---------- */
+  var CD_MS = 10000;
+  var cdTimer = null, cdUntil = 0, cdAsked = false, cdFallback = false, cdWait = null;
+  function arNum(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
+  function stopCd() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } if (cdWait) { clearTimeout(cdWait); cdWait = null; } }
+  function cdLeft() { return cdUntil - Net.nowMs(); }
+  /* 10..3 «ثواني ونبدأ» / 2 «ثانيتين ونبدأ» / 1 «ثانية ونبدأ» */
+  function cdWords(secs) {
+    if (secs >= 3) return 'ثواني ونبدأ';
+    if (secs === 2) return 'ثانيتين ونبدأ';
+    return 'ثانية ونبدأ';
+  }
+  function paintCd() {
+    var box = $('#wait-cd');
+    if (!box) return;
+    var left = cdLeft();
+    var secs = Math.max(0, Math.ceil(left / 1000));
+    box.hidden = false;
+    var n = $('.n', box), t = $('.t', box);
+    if (n) { n.textContent = arNum(secs); n.hidden = secs <= 2; }
+    if (t) t.textContent = cdWords(secs);
+    if (left <= 0) {
+      stopCd();
+      if (state.room.data) applyRoom(state.room.data);
+    }
+  }
+  function runCd(until) {
+    cdUntil = until;
+    if (!cdTimer) cdTimer = setInterval(paintCd, 100);
+    paintCd();
+  }
+  function resetCd() {
+    stopCd();
+    cdUntil = 0; cdAsked = false; cdFallback = false;
+    var box = $('#wait-cd');
+    if (box) box.hidden = true;
+  }
   function syncWait() {
     var code = $('#scr-wait .code');
     if (code) code.textContent = state.room.code || '----';
@@ -543,6 +618,30 @@
       for (var i = 0; i < items.length; i++) html += '<div class="li"><b>' + nums[i] + '</b> ' + items[i] + '</div>';
       list.innerHTML = html;
     }
+    var a1 = $('#wseat1-av'), n1 = $('#wseat1-who');
+    if (a1) a1.textContent = initial(state.me.name || 'انت');
+    if (n1) n1.innerHTML = '<b>' + (state.me.name || 'انت') + '</b>';
+    var a2 = $('#wseat2-av'), n2 = $('#wseat2-who');
+    var opp = state.opp && state.opp.name ? state.opp.name : '';
+    if (a2) {
+      a2.textContent = opp ? initial(opp) : '؟';
+      a2.classList.toggle('wait', !opp);
+      a2.classList.toggle('op', !!opp);
+    }
+    if (n2) { if (opp) n2.innerHTML = '<b>' + opp + '</b>'; else n2.textContent = 'مستنيين صاحبك'; }
+    // once the guest is in, both sit on the same screen: rules, both names, the countdown
+    var joined = !!(state.opp && state.opp.name);
+    var card = $('#scr-wait .codecard'), pick = $('#scr-wait .gamepick'), read = $('#wait-read');
+    var head = $('#wait-h'), lead = $('#wait-lead');
+    if (card) card.hidden = joined;
+    if (pick) pick.hidden = joined;
+    if (read) read.hidden = !joined;
+    if (head) head.hidden = joined;      // screen 2 starts straight at «اقرأ القواعد»
+    if (lead) lead.hidden = joined;
+    var scrW = $('#scr-wait');
+    if (scrW) scrW.classList.toggle('joined', joined);
+    var cdBox = $('#wait-cd');
+    if (cdBox) cdBox.hidden = !(cdUntil && cdLeft() > 0);
     var ic = $('#wgame-ic');
     if (ic) ic.innerHTML = g === 'mem' ? MEM_MINI : XO_MINI;
     var nm = $('#wgame-n');
@@ -1278,6 +1377,7 @@
     wirePress();
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
+    Net.primeClock();
     wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
     wireMem(); wireMemEnd(); wireConfirm();
     var q = new URLSearchParams(location.search);

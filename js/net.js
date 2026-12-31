@@ -196,6 +196,18 @@ var Net = (function () {
     };
   }
 
+  /* ---------- the shared clock: a room countdown must not run on each device's own time ---------- */
+  var srvOff = 0, clockPrimed = false;
+  function primeClock() {
+    if (clockPrimed) return;
+    clockPrimed = true;
+    fetch(DB + '/.info/serverTimeOffset.json').then(function (r) { return r.json(); })
+      .then(function (v) { if (typeof v === 'number' && isFinite(v)) srvOff = v; })
+      .catch(function () {});
+  }
+  function nowMs() { return Date.now() + srvOff; }
+  function setStart(code, ts) { return api('PUT', '/rooms/' + code + '/startAt', ts); }
+
   /* ---------- session helpers ---------- */
   function rememberRoom(v) { writeLS(RKEY, v); }
   function lastRoom() { return readLS(RKEY); }
@@ -204,6 +216,7 @@ var Net = (function () {
     auth: auth, uid: function () { return s && s.uid; },
     create: create, join: join, get: get, memSet: memSet, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
+    setStart: setStart, primeClock: primeClock, nowMs: nowMs,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };
 })();
