@@ -137,7 +137,8 @@ var Net = (function () {
   /* ---------- live updates ---------- */
   function subscribe(code, onData, onGone) {
     var es = null, timer = null, alive = true, last = null;
-    function emit(room) { last = room; onData(room); }
+    var lastAt = Date.now(), streamOpen = false, wd = null, reopenT = null, reopening = false;
+    function emit(room) { last = room; lastAt = Date.now(); onData(room); }
     function pull() {
       if (!alive) return;
       get(code).then(function (room) {
@@ -176,6 +177,29 @@ var Net = (function () {
       }
       emit(copy);
     }
+    /* a phone sleeps, a tab goes to the background, a network blips: the live
+       stream can die without saying so. Nothing here may leave a player on a
+       board that the other side cannot see, so the room is re-read on a timer
+       and the stream is rebuilt whenever it looks dead. */
+    function reopenSoon() {
+      if (!alive || reopening) return;
+      reopening = true;
+      clearTimeout(reopenT);
+      reopenT = setTimeout(function () {
+        reopening = false;
+        if (!alive || streamOpen) return;
+        try { es && es.close(); } catch (e) {}
+        open().catch(function () { reopenSoon(); });
+      }, 1200);
+    }
+    function watchdog() {
+      if (!alive) return;
+      var idle = Date.now() - lastAt;
+      if (idle > 4000) {
+        pull();                        // the server's truth, whether or not the stream is alive
+        if (!streamOpen) reopenSoon();
+      }
+    }
     async function open() {
       var a = await auth();
       if (!alive) return;
@@ -183,16 +207,30 @@ var Net = (function () {
       ['put', 'patch'].forEach(function (ev) { es.addEventListener(ev, fold); });
       es.addEventListener('cancel', function () { onGone && onGone(); });
       es.addEventListener('auth_revoked', function () {
+        streamOpen = false;
         try { es.close(); } catch (e) {}
-        refresh().then(function () { if (alive) open(); }).catch(function () {});
+        refresh().then(function () { if (alive) open(); }).catch(function () { reopenSoon(); });
       });
-      es.onopen = pull;
-      es.onerror = function () { /* EventSource retries on its own */ };
+      es.onopen = function () { streamOpen = true; lastAt = Date.now(); pull(); };
+      es.onerror = function () {
+        streamOpen = false;
+        reopenSoon();
+      };
     }
-    open().catch(function () {});
+    open().catch(function () { reopenSoon(); });
     pull();
+    wd = setInterval(watchdog, 2000);
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') watchdog();     // back from the background: catch up now
+      });
+    }
     return {
-      stop: function () { alive = false; clearTimeout(timer); try { es && es.close(); } catch (e) {} }
+      stop: function () {
+        alive = false;
+        clearTimeout(timer); clearTimeout(reopenT); clearInterval(wd);
+        try { es && es.close(); } catch (e) {}
+      }
     };
   }
 

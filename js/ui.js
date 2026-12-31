@@ -322,7 +322,14 @@
         try { history.replaceState(null, '', location.pathname); } catch (e) {}
         state.score = [0, 0];
         state.roundDone = false;
-        startMatch();                    // the seat is ours: open the table, then listen
+        state.starter = 0;
+        state.match = null;
+        state.optScore = false;
+        state.endToken = (state.endToken || 0) + 1;
+        // never open a board here: the room's game decides what comes next, and the
+        // countdown screen sits between joining and the board
+        show('wait');
+        syncWait();
         setTimeout(function () { openRoom(); }, 0);
       }
     });
