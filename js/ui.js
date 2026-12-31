@@ -421,7 +421,8 @@
         state.mem = null; state.memDealing = false; state.memDone = false; state.memRevealing = false; memAnimated = '';
         state.roundDone = false; state.nextStarter = null; state.starter = 0;
         state.netMoves = 0; state.optScore = false;
-        stopCd(); cdUntil = 0;
+        stopCd(); cdUntil = 0; cdAsked = false; cdFallback = false;
+        state.staleStart = true;         // the old round's start time must not start the new game at once
         if (state.screen !== 'wait') show('wait'); else syncWait();
       } else {
         state.game = roomGame;
@@ -435,6 +436,10 @@
     if (state.screen === 'roompick' && state.game === roomGame) return;
     if (!state.roundBegun) {
       var startAt = room.startAt || 0;
+      if (state.staleStart) {
+        if (startAt && startAt > Net.nowMs()) state.staleStart = false;   // the fresh shared start time arrived
+        else startAt = 0;                                                 // ignore the one from the round we left
+      }
       if (startAt) {
         cdUntil = startAt;
       } else if (!cdFallback) {

@@ -209,7 +209,13 @@ var Net = (function () {
   function setStart(code, ts) { return api('PUT', '/rooms/' + code + '/startAt', ts); }
   /* «لعبة تانية» in a room: the new game and the fresh start time land together, so both
      sides move to the rules screen at the same moment */
-  function startNewGame(code, game, ts) { return api('PATCH', '/rooms/' + code, { game: game, startAt: ts, pick: null }); }
+  function startNewGame(code, game, ts) {
+    return api('PATCH', '/rooms/' + code, { game: game, startAt: ts, pick: null }).catch(function (e) {
+      if (!e || !e.denied) throw e;
+      // rules that do not know startAt yet: switch the game anyway, the countdown falls back
+      return api('PATCH', '/rooms/' + code, { game: game, pick: null });
+    });
+  }
   /* either player can open the room's game picker; both sides see it and wait there */
   function setPick(code, v) { return api('PUT', '/rooms/' + code + '/pick', !!v); }
 
