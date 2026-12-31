@@ -1024,10 +1024,31 @@
       if (pr && pr.catch) pr.catch(function () {});
     } catch (e) {}
   }
+  function memPairNo(k) { var n = +k; return (n >= 1 && n <= MEM.pairs) ? n : 0; }
+  /* Firebase hands an object with numeric keys 1..12 back as an array with a hole at 0,
+     so only real pair numbers 1..12 ever count */
+  function memGotFrom(node) {
+    var got = {};
+    if (!node) return got;
+    var keys = Array.isArray(node) ? node.map(function (_, i) { return String(i); }) : Object.keys(node);
+    keys.forEach(function (k) {
+      var n = memPairNo(k);
+      if (!n) return;
+      var v = node[k];
+      if (v === 'X' || v === 'O') got[n] = v === 'X' ? 0 : 1;
+    });
+    return got;
+  }
+  function memCollected(m) {
+    if (!m || !m.got) return 0;
+    var n = 0;
+    Object.keys(m.got).forEach(function (k) { if (memPairNo(k)) n++; });
+    return n;
+  }
   function memScores() {
     var m = state.mem, s = [0, 0];
     if (!m) return s;
-    Object.keys(m.got).forEach(function (k) { var w = m.got[k]; if (w === 0 || w === 1) s[w]++; });
+    Object.keys(m.got).forEach(function (k) { if (!memPairNo(k)) return; var w = m.got[k]; if (w === 0 || w === 1) s[w]++; });
     return s;
   }
   function memBuild() {
@@ -1149,7 +1170,7 @@
     memRender();
     memMsg(null);
     if (state.room.mode === 'online') memPush();
-    if (Object.keys(m.got).length >= MEM.pairs) setTimeout(memFinish, 520);
+    if (memCollected(m) >= MEM.pairs) setTimeout(memFinish, 520);
   }
   function memStart(starter) {
     state.memStarter = starter === 1 ? 1 : 0;
@@ -1166,7 +1187,7 @@
     var m = state.mem;
     if (!m || !state.room.code) return;
     var got = {};
-    Object.keys(m.got).forEach(function (k) { got[k] = m.got[k] === 0 ? 'X' : 'O'; });
+    Object.keys(m.got).forEach(function (k) { if (!memPairNo(k)) return; got[k] = m.got[k] === 0 ? 'X' : 'O'; });
     Net.memSet(state.room.code, {
       deck: m.deck.join(','),
       open: m.open.join(','),
@@ -1235,7 +1256,7 @@
     var deck = String(mm.deck).split(',').map(Number);
     var open = mm.open ? String(mm.open).split(',').filter(function (x) { return x !== ''; }).map(Number) : [];
     var got = {};
-    if (mm.got) Object.keys(mm.got).forEach(function (k) { got[+k] = mm.got[k] === 'X' ? 0 : 1; });
+    got = memGotFrom(mm.got);
     var turn = mm.turn === 'O' ? 1 : 0;
     var seq = mm.seq || 0;
     var prev = state.mem;
@@ -1252,7 +1273,7 @@
       if (open.length === 0) { memAnimated = ''; state.memRevealing = false; memMsg(null); }
       memRender();
     }
-    if (Object.keys(got).length >= MEM.pairs && !state.memDone) memFinish();
+    if (memCollected(state.mem) >= MEM.pairs && !state.memDone) memFinish();
   }
 
   /* ---------- asking before leaving ---------- */
