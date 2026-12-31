@@ -125,8 +125,10 @@ var Net = (function () {
       });
     });
   }
-  /* matching pairs: the whole round state in one write, so it lands or it does not */
+  /* matching pairs: the round state in one write. memReset is the round start (got
+     must clear); memSet is every write after it. */
   function memSet(code, node) { return api('PUT', '/rooms/' + code + '/mem', node); }
+  function memReset(code, node) { return api('PUT', '/rooms/' + code + '/mem', node); }
   /* a reaction is one small node the room watches; the id only has to differ
      between two reactions so both sides can tell a new one from the last one */
   function react(code, by, text, ph, id) {
@@ -195,7 +197,10 @@ var Net = (function () {
     function watchdog() {
       if (!alive) return;
       var idle = Date.now() - lastAt;
-      if (idle > 4000) {
+      /* a stream can go quiet without dying: if nothing has arrived for a moment,
+         read the room instead of waiting for it. The board is the truth, and a
+         player must never sit on a stale one because a socket looked fine. */
+      if (idle > 1500) {
         pull();                        // the server's truth, whether or not the stream is alive
         if (!streamOpen) reopenSoon();
       }
@@ -219,7 +224,7 @@ var Net = (function () {
     }
     open().catch(function () { reopenSoon(); });
     pull();
-    wd = setInterval(watchdog, 2000);
+    wd = setInterval(watchdog, 1000);
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') watchdog();     // back from the background: catch up now
@@ -281,7 +286,7 @@ var Net = (function () {
 
   return {
     auth: auth, uid: function () { return s && s.uid; },
-    create: create, join: join, get: get, memSet: memSet, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
+    create: create, join: join, get: get, memSet: memSet, memReset: memReset, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
     setStart: setStart, startNewGame: startNewGame, setPick: setPick, setGame: setGame,
     primeClock: primeClock, clockReady: clockReady, nowMs: nowMs,

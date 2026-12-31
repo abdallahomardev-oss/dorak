@@ -67,6 +67,7 @@
     if (id === 'wait') { syncWait(); }
     if (id === 'roompick') { syncRoomPick(); }
     if (id === 'mem') {
+      warmMem();
       memBuild(); wireReact($('#scr-mem .rrow'));
       var memBar = $('#scr-mem .rrow');
       var memLocal = state.room.mode === 'local';
@@ -87,6 +88,27 @@
   }
 
   function initial(name) { return (name || '؟').trim().charAt(0); }
+
+  /* a name is a first name: 12 characters at most, counted as characters the way
+     a phone counts them (an emoji is one, not two), and the field stops taking
+     input at the limit instead of accepting it and refusing it later */
+  var NAME_MAX = 12;
+  function nameChars(v) { return Array.from(String(v || '')); }
+  function capName(el) {
+    if (!el || el.dataset.capped === '1') return;
+    el.dataset.capped = '1';
+    el.addEventListener('input', function () {
+      var a = nameChars(el.value);
+      if (a.length > NAME_MAX) {
+        var cut = a.slice(0, NAME_MAX).join('');
+        el.value = cut;
+        try { el.setSelectionRange(cut.length, cut.length); } catch (e) {}
+      }
+    });
+  }
+  function wireNameInputs() {
+    $$('input.nmin, #lp1, #lp2').forEach(capName);
+  }
 
   /* ---------- home ---------- */
   var typed = '';
@@ -340,7 +362,13 @@
     resetCd();
     Net.primeClock();
     var code = state.room.code;
-    state.room.sub = Net.subscribe(code, function (room) { applyRoom(room); }, function () { gone(); });
+    state.room.sub = Net.subscribe(code, function (room) {
+      if (!state.room || state.room.code !== code) return;      // a late message from a room we already left
+      applyRoom(room);
+    }, function () {
+      if (!state.room || state.room.code !== code) return;
+      gone();
+    });
   }
   function stopRoom() {
     if (state.room.sub) { state.room.sub.stop(); state.room.sub = null; }
@@ -462,7 +490,7 @@
         state.roundBegun = false;
         state.score = [0, 0];
         state.match = null;
-        state.mem = null; state.memDealing = false; state.memDone = false; state.memRevealing = false; memAnimated = '';
+        state.mem = null; state.memDealing = false; state.memDone = false; state.memRevealing = false; state.memGot = {}; memAnimated = '';
         state.roundDone = false; state.nextStarter = null; state.starter = 0;
         state.netMoves = 0; state.optScore = false;
         state.roundBase = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
@@ -751,6 +779,7 @@
     if (scrW) scrW.classList.toggle('joined', joined);
     var cdBox = $('#wait-cd');
     if (cdBox) cdBox.hidden = !(cdUntil && cdLeft() > 0);
+    if (g === 'mem') warmMem();                 // cards ready before the countdown ends
     var ic = $('#wgame-ic');
     if (ic) ic.innerHTML = g === 'mem' ? MEM_MINI : XO_MINI;
     var nm = $('#wgame-n');
@@ -842,6 +871,7 @@
     stopJoinWatch();
     if (!code) return;
     state.joinWatch = Net.subscribe(code, function (room) {
+      if (!state.room || state.room.code !== code) return;   // left the join screen meanwhile
       if (!room) return;                                  // closed room: the join itself will say so
       var g = room.game === 'mem' ? 'mem' : 'xo';
       if (state.joinGame !== g) {
@@ -1404,6 +1434,28 @@
     Object.keys(m.got).forEach(function (k) { if (!memPairNo(k)) return; var w = m.got[k]; if (w === 0 || w === 1) s[w]++; });
     return s;
   }
+  /* the 24 cards and their icons cost a first-paint on a cold browser: draw them
+     once as soon as the game is known, so nobody starts the round late */
+  var memWarmed = false;
+  function warmMem() {
+    if (memWarmed) return;
+    memWarmed = true;
+    try {
+      memBuild();
+      if (typeof MEM === 'undefined' || !MEM.icons) return;
+      var box = document.createElement('div');
+      box.setAttribute('aria-hidden', 'true');
+      box.style.cssText = 'position:absolute;left:-9999px;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none';
+      var html = '';
+      for (var i = 1; i <= MEM.pairs; i++) {
+        html += '<div class="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + MEM.icons[i] + '</svg></div>';
+      }
+      box.innerHTML = html;
+      document.body.appendChild(box);
+      void box.offsetHeight;                      // force the layout and paint now, not at the first tap
+      setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 5000);
+    } catch (e) {}
+  }
   function memBuild() {
     var b = $('#scr-mem .board');
     if (!b || b.dataset.built === '1') return;
@@ -1494,8 +1546,15 @@
     var ok = m.deck[a] === m.deck[b];
     m.busy = true;
     m.preview = ok ? [a, b] : null;      // a pair turns dark as it lands, not after
-    /* the score lands with the pair, same moment as the pulse, not after «كمل» */
-    if (ok && m.got[m.deck[a]] === undefined) m.got[m.deck[a]] = m.turn;
+    /* the score lands with the pair, same moment as the pulse, not after «كمل»;
+       the pair is also held locally, so a snapshot that is still in flight (or an
+       echo of this very tap, which does not carry it yet) cannot paint it back to
+       cream while the round trip finishes */
+    if (ok && m.got[m.deck[a]] === undefined) {
+      m.got[m.deck[a]] = m.turn;
+      state.memGot = state.memGot || {};
+      state.memGot[m.deck[a]] = m.turn;
+    }
     memAnimated = a + ',' + b;
     memRender();
     var cards = $$('#scr-mem .board .card');
@@ -1508,6 +1567,7 @@
     });
     memMsg(ok ? 'match' : 'miss', ok && memCollected(m) >= MEM.pairs);
     if (remote) return;                                       // the room's next snapshot closes them
+    if (ok && state.room.mode === 'online') memPush();         // the other side gets the pair now, not after «كمل»
     clearTimeout(memTimer);
     memTimer = setTimeout(function () { memResolve(ok, a, b); }, MEM_REVEAL);
   }
@@ -1531,18 +1591,20 @@
     state.mem = { deck: MEM.deck(), open: [], got: {}, turn: state.memStarter, seq: 0, busy: false, justMatched: false };
     state.memDone = false;
     state.memRevealing = false;
+    state.memGot = {};
     memAnimated = '';
     clearTimeout(memTimer);
     memMsg(null);
-    if (state.room.mode === 'online') memPush();
+    if (state.room.mode === 'online') memPush(true);           // a new round replaces the node: got starts empty
     show('mem');
   }
-  function memPush() {
+  function memPush(replace) {
     var m = state.mem;
     if (!m || !state.room.code) return;
     var got = {};
     Object.keys(m.got).forEach(function (k) { if (!memPairNo(k)) return; got[k] = m.got[k] === 0 ? 'X' : 'O'; });
-    Net.memSet(state.room.code, {
+    var send = replace ? Net.memReset : Net.memSet;
+    send(state.room.code, {
       deck: m.deck.join(','),
       open: m.open.join(','),
       turn: m.turn === 0 ? 'X' : 'O',
@@ -1611,13 +1673,24 @@
     var open = mm.open ? String(mm.open).split(',').filter(function (x) { return x !== ''; }).map(Number) : [];
     var got = {};
     got = memGotFrom(mm.got);
+    /* a pair, once it has been seen on this device, never un-matches again inside
+       the round: snapshots can arrive out of order (an echo of the write that did
+       not carry the pair yet, landing after the one that did), and a board must
+       never lose a pair it already showed */
+    var held = state.memGot || {};
+    Object.keys(got).forEach(function (k) { held[k] = got[k]; });
+    got = held;
+    state.memGot = held;
     var turn = mm.turn === 'O' ? 1 : 0;
     var seq = mm.seq || 0;
+    if (seq > 0 && seq < (state.memSeqSeen || 0)) return;   // an older snapshot: it would undo what we already have
+    if (seq === 0) state.memSeqSeen = 0;
+    state.memSeqSeen = seq;
     var prev = state.mem;
     var again = !!(prev && prev.justMatched && turn === state.seat && prev.turn === state.seat);
     state.mem = { deck: deck, open: open, got: got, turn: turn, seq: seq, busy: false, justMatched: again };
     var fresh = seq === 0;
-    if (fresh) { state.memDone = false; memAnimated = ''; state.memRevealing = false; }
+    if (fresh) { state.memDone = false; memAnimated = ''; state.memRevealing = false; state.memGot = {}; }
     if (fresh || (state.screen !== 'mem' && state.screen !== 'memend')) show('mem');
     if (open.length === 2) {
       var key = open[0] + ',' + open[1];
@@ -1676,7 +1749,7 @@
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
     Net.primeClock();
-    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed(); wireRoomPick(); wireCopyBox();
+    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed(); wireRoomPick(); wireCopyBox(); wireNameInputs();
     wireMem(); wireMemEnd(); wireConfirm();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {
