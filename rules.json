@@ -42,7 +42,12 @@
           ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val()) && newData.parent().child('moves').val() === 0"
         },
         "game": {
+          ".write": "auth != null && auth.uid === data.parent().child('host/uid').val() && data.parent().child('guest/uid').val() != null",
           ".validate": "newData.val() === 'xo' || newData.val() === 'mem'"
+        },
+        "pick": {
+          ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val())",
+          ".validate": "newData.isBoolean()"
         },
         "mem": {
           ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val()) && data.parent().child('guest/uid').val() != null && ( data.val() === null || (newData.child('seq').val() === 0 && data.child('got').hasChildren(['1','2','3','4','5','6','7','8','9','10','11','12'])) || (data.child('turn').val() === 'X' && auth.uid === data.parent().child('host/uid').val()) || (data.child('turn').val() === 'O' && auth.uid === data.parent().child('guest/uid').val()) ) && ( data.val() === null || newData.child('seq').val() === 0 || newData.child('deck').val() === data.child('deck').val() )",

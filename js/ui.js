@@ -52,6 +52,7 @@
     if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'wait') { syncWait(); }
+    if (id === 'roompick') { syncRoomPick(); }
     if (id === 'mem') {
       memBuild(); wireReact($('#scr-mem .rrow'));
       var memBar = $('#scr-mem .rrow');
@@ -409,7 +410,29 @@
       return;
     }
     state.opp = { name: theirs.name || '', gender: theirs.gender || null };
-    if (room.game === 'mem' || room.game === 'xo') state.game = room.game;
+    var roomGame = room.game === 'mem' ? 'mem' : 'xo';   // a room with no game field is an XO room
+    {
+      if (state.game && state.game !== roomGame) {
+        // the room picked another game: both sides start it from scratch
+        state.game = roomGame;
+        state.roundBegun = false;
+        state.score = [0, 0];
+        state.match = null;
+        state.mem = null; state.memDealing = false; state.memDone = false; state.memRevealing = false; memAnimated = '';
+        state.roundDone = false; state.nextStarter = null; state.starter = 0;
+        state.netMoves = 0; state.optScore = false;
+        stopCd(); cdUntil = 0;
+        if (state.screen !== 'wait') show('wait'); else syncWait();
+      } else {
+        state.game = roomGame;
+      }
+    }
+    // the room opened the game picker: both sides sit on it together
+    if (room.pick === true && (state.screen === 'end' || state.screen === 'memend')) {
+      syncRoomPick(); show('roompick');
+    }
+    // while the room is picking the next game, snapshots must not drag anyone onto the board
+    if (state.screen === 'roompick' && state.game === roomGame) return;
     if (!state.roundBegun) {
       var startAt = room.startAt || 0;
       if (startAt) {
@@ -1014,6 +1037,66 @@
     });
     show('end');
   }
+  /* ---------- «لعبة تانية» inside a room: same code, host picks, both get the countdown ---------- */
+  function syncRoomPick() {
+    var scr = $('#scr-roompick');
+    if (!scr) return;
+    var host = state.room.mode === 'online' && state.seat === 0;
+    scr.classList.toggle('guest', !host);
+    var lead = $('#rp-lead');
+    if (lead) lead.textContent = host ? 'اختار اللعبة الجديدة.' : 'صاحب الغرفة بيختار اللعبة الجديدة.';
+    var w = $('#rp-wait');
+    if (w) w.hidden = host;
+    var a1 = $('#rp-av1'), n1 = $('#rp-n1'), a2 = $('#rp-av2'), n2 = $('#rp-n2');
+    if (a1) a1.textContent = initial(state.me.name || 'انت');
+    if (n1) n1.textContent = state.me.name || 'انت';
+    var opp = state.opp && state.opp.name ? state.opp.name : '';
+    if (a2) a2.textContent = opp ? initial(opp) : '؟';
+    if (n2) n2.textContent = opp;
+    var err = $('#rp-err');
+    if (err) err.hidden = true;
+  }
+  function wireRoomPick() {
+    $$('#scr-roompick .row').forEach(function (r) {
+      r.addEventListener('click', function () {
+        if (state.room.mode !== 'online' || state.seat !== 0) return;
+        pickRoomGame(r.dataset.game);
+      });
+    });
+    var x = $('#scr-roompick .top .x');
+    if (x) x.addEventListener('click', function () { leaveAsk(); });
+  }
+  function pickRoomGame(g) {
+    if (!g || state.pickBusy) return;
+    var err = $('#rp-err');
+    if (err) err.hidden = true;
+    state.pickBusy = true;
+    var code = state.room.code, prev = state.game;
+    var chain = Promise.resolve();
+    if (prev === 'xo') chain = Net.rematch(code, 0).catch(function () {});
+    chain.then(function () {
+      return Net.startNewGame(code, g, Net.nowMs() + CD_MS);   // game + start time land together
+    }).then(function () {
+      state.pickBusy = false;
+    }, function (e) {
+      state.pickBusy = false;
+      if (window.console) console.warn('new game refused', e && (e.status || e.message));
+      if (err) err.hidden = false;
+    });
+  }
+  /* «لعبة تانية» in same-device mode: back to «مين بيلعب؟» with the same two players, no game chosen */
+  function backToLocalPicker() {
+    state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    localNames = [state.me.name || localNames[0] || '', state.opp.name || localNames[1] || ''];
+    localG = [state.me.gender || localG[0] || 'm', state.opp.gender || localG[1] || 'm'];
+    state.game = null;                 // nothing picked yet: «ابدأ» stays off until a game is chosen
+    state.match = null;
+    state.mem = null;
+    state.score = [0, 0];
+    state.roundDone = false;
+    state.nextStarter = null;
+    show('local');
+  }
   function wireEnd() {
     var again = $('#scr-end .acts .primary');
     if (again) again.addEventListener('click', function () {
@@ -1035,9 +1118,12 @@
     });
     var other = $('#scr-end .acts .ghost-btn');
     if (other) other.addEventListener('click', function () {
-      if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('create'); return; }
-      state.room.open = false;
-      show('home');
+      if (state.room.mode === 'online') {
+        syncRoomPick(); show('roompick');
+        Net.setPick(state.room.code, true).catch(function () {});
+        return;
+      }
+      backToLocalPicker();
     });
     var x = $('#scr-end .xabs');
     if (x) x.addEventListener('click', function () { leaveAsk(); });
@@ -1058,9 +1144,12 @@
     });
     var other = $('#scr-memend .acts .ghost-btn');
     if (other) other.addEventListener('click', function () {
-      if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('home'); return; }
-      state.room.open = false;
-      show('home');
+      if (state.room.mode === 'online') {
+        syncRoomPick(); show('roompick');
+        Net.setPick(state.room.code, true).catch(function () {});
+        return;
+      }
+      backToLocalPicker();
     });
     var x = $('#scr-memend .xabs');
     if (x) x.addEventListener('click', function () { leaveAsk(); });
@@ -1378,7 +1467,7 @@
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
     Net.primeClock();
-    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
+    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed(); wireRoomPick();
     wireMem(); wireMemEnd(); wireConfirm();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {

@@ -498,6 +498,69 @@
 #confirm .no{margin-top:10px;height:54px;border-radius:14px;border:1.6px solid rgba(27,36,48,.22);background:var(--cream);display:flex;align-items:center;justify-content:center;font-family:"Almarai";font-weight:800;font-size:15px;color:var(--ink)}
 </style>
 
+<!-- pick the next game, inside the same room -->
+<section class="scr" id="scr-roompick" data-screen="roompick">
+<style>
+#scr-roompick .top{display:flex;align-items:center;justify-content:space-between;height:32px}
+#scr-roompick .top .t{font-family:"Almarai";font-weight:800;font-size:13px;color:var(--soft)}
+#scr-roompick .x{width:30px;height:30px;border-radius:99px;border:1.4px solid var(--line);display:flex;align-items:center;justify-content:center}
+#scr-roompick h2{font-family:"Almarai";font-weight:800;font-size:26px;line-height:1.45}
+#scr-roompick .lead{font-size:12.5px;line-height:1.8;color:var(--soft);margin-top:8px}
+#scr-roompick .mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:6px}
+#scr-roompick .who{margin-top:26px;display:flex;align-items:center;justify-content:center;gap:16px}
+#scr-roompick .who .p{display:flex;align-items:center;gap:9px}
+#scr-roompick .who .av{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-family:"Almarai";font-weight:900;font-size:16px}
+#scr-roompick .who .av.me{background:var(--coral);color:#FBFCFC;border:2px solid var(--ink);box-shadow:2.5px 2.5px 0 rgba(27,36,48,.16)}
+#scr-roompick .who .av.op{background:var(--mint);color:#FBFCFC;border:2px solid var(--ink);box-shadow:2.5px 2.5px 0 rgba(27,36,48,.16)}
+#scr-roompick .who .n{font-family:"Almarai";font-weight:700;font-size:12.5px;color:var(--ink)}
+#scr-roompick .who .vs{font-family:"Almarai";font-weight:800;font-size:12px;color:rgba(27,36,48,.35)}
+#scr-roompick .pickwrap{display:flex;flex-direction:column;gap:10px;margin-top:24px}
+#scr-roompick .row{display:flex;align-items:center;gap:11px;padding:13px 14px;border-radius:14px;border:1.6px solid var(--line);background:var(--cream)}
+#scr-roompick .row .ic{width:26px;height:26px;flex:0 0 26px}
+#scr-roompick .row .tx{flex:1}
+#scr-roompick .row .nm{font-family:"Almarai";font-weight:800;font-size:13px}
+#scr-roompick .row .mt{font-size:9.5px;color:rgba(27,36,48,.45);margin-top:1px}
+#scr-roompick.guest .row{opacity:.55}
+#scr-roompick.guest .row .go{display:none}
+#scr-roompick .row .go{width:19px;height:19px;border-radius:99px;border:1.6px solid rgba(27,36,48,.25);margin-right:auto}
+#scr-roompick .waitline{text-align:center;font-size:11px;color:rgba(27,36,48,.45);margin-top:18px}
+#scr-roompick .waitline[hidden]{display:none}
+#scr-roompick .err{text-align:center;font-size:11px;font-weight:700;color:var(--ink);margin-top:6px}
+#scr-roompick .err[hidden]{display:none}
+</style>
+<div class="grain"></div>
+<div class="screen">
+  <div class="top"><span class="t">الغرفة</span><span class="x"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(27,36,48,.65)" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></span></div>
+
+  <div class="mid">
+  <h2>لعبة تانية</h2>
+  <p class="lead" id="rp-lead">اختار اللعبة الجديدة.</p>
+
+  <div class="who">
+    <div class="p"><div class="av me" id="rp-av1">ع</div><div class="n" id="rp-n1">انت</div></div>
+    <div class="vs">×</div>
+    <div class="p"><div class="av op" id="rp-av2">؟</div><div class="n" id="rp-n2"></div></div>
+  </div>
+
+  <div class="pickwrap">
+    <div class="row" data-game="xo">
+      <svg class="ic" viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>
+      <div class="tx"><div class="nm"><span class="xo">XO</span></div><div class="mt">اللي يكمل ٣ في صف يكسب</div></div>
+      <div class="go"></div>
+    </div>
+    <div class="row" data-game="mem">
+      <svg class="ic" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>
+      <div class="tx"><div class="nm">الصور المتطابقة</div><div class="mt">طابق ١٢ زوج قبل صاحبك</div></div>
+      <div class="go"></div>
+    </div>
+  </div>
+
+  <div class="waitline" id="rp-wait" hidden>مستنيين صاحب الغرفة يختار…</div>
+  <div class="err" id="rp-err" hidden>مش عارفين نغيّر اللعبة دلوقتي، جرّب تاني</div>
+  </div>
+</div>
+</section>
+
 <!-- closed -->
 <section class="scr" id="scr-closed" data-screen="closed">
 <style>
