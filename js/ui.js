@@ -976,19 +976,10 @@
 
   /* ---------- matching pairs ---------- */
   var MEM_REVEAL = 900;
-  var memTimer = null, memAnimated = '', memAudio = {};
+  var memTimer = null, memAnimated = '';
 
   function gameName(g) { return g === 'mem' ? 'الصور المتطابقة' : 'XO'; }
 
-  function memSound(kind) {
-    try {
-      var a = memAudio[kind];
-      if (!a) { a = memAudio[kind] = new Audio('assets/sounds/' + kind + '.mp3'); a.preload = 'auto'; }
-      a.currentTime = 0;
-      var pr = a.play();
-      if (pr && pr.catch) pr.catch(function () {});
-    } catch (e) {}
-  }
   function memPairNo(k) { var n = +k; return (n >= 1 && n <= MEM.pairs) ? n : 0; }
   /* Firebase hands an object with numeric keys 1..12 back as an array with a hole at 0,
      so only real pair numbers 1..12 ever count */
@@ -1119,7 +1110,6 @@
       c.classList.add(ok ? 'pulse' : 'shake');
     });
     memMsg(ok ? 'match' : 'miss', ok && memCollected(m) >= MEM.pairs);
-    memSound(ok ? 'match' : 'wrong');
     if (remote) return;                                       // the room's next snapshot closes them
     clearTimeout(memTimer);
     memTimer = setTimeout(function () { memResolve(ok, a, b); }, MEM_REVEAL);
