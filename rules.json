@@ -42,7 +42,7 @@
           ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val()) && newData.parent().child('moves').val() === 0"
         },
         "game": {
-          ".write": "auth != null && auth.uid === data.parent().child('host/uid').val() && data.parent().child('guest/uid').val() != null",
+          ".write": "auth != null && auth.uid === data.parent().child('host/uid').val()",
           ".validate": "newData.val() === 'xo' || newData.val() === 'mem'"
         },
         "pick": {

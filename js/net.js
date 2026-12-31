@@ -218,6 +218,8 @@ var Net = (function () {
   }
   /* either player can open the room's game picker; both sides see it and wait there */
   function setPick(code, v) { return api('PUT', '/rooms/' + code + '/pick', !!v); }
+  /* the host changes the room's game in place: the code stays the same */
+  function setGame(code, game) { return api('PATCH', '/rooms/' + code, { game: game, pick: null }); }
 
   /* ---------- session helpers ---------- */
   function rememberRoom(v) { writeLS(RKEY, v); }
@@ -227,7 +229,7 @@ var Net = (function () {
     auth: auth, uid: function () { return s && s.uid; },
     create: create, join: join, get: get, memSet: memSet, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
-    setStart: setStart, startNewGame: startNewGame, setPick: setPick, primeClock: primeClock, nowMs: nowMs,
+    setStart: setStart, startNewGame: startNewGame, setPick: setPick, setGame: setGame, primeClock: primeClock, nowMs: nowMs,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };
 })();

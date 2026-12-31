@@ -5,9 +5,20 @@
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
+  var MEKEY = 'dorak.me';
+  function readMine() {
+    try { var v = JSON.parse(localStorage.getItem(MEKEY) || 'null');
+      if (v && typeof v.name === 'string') return { name: v.name, gender: (v.gender === 'm' || v.gender === 'f') ? v.gender : null };
+    } catch (e) {}
+    return { name: '', gender: null };
+  }
+  function writeMine(v) {
+    try { localStorage.setItem(MEKEY, JSON.stringify({ name: (v.name || '').slice(0, 24), gender: v.gender || null })); } catch (e) {}
+  }
   var state = {
-    me: { name: '', gender: null },
+    me: readMine(),
     opp: { name: '', gender: null },
+    join: readMine(),   // the guest's own name/gender while filling the join form: never from the room
     room: { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null },
     game: null,          // chosen on the create / local screens; never defaulted
     score: [0, 0],
@@ -18,6 +29,7 @@
     starter: 0,         // seat that opened the round on the table now
     nextStarter: null,  // winner opens the next round; a draw hands it to the other seat
     netMoves: 0,
+    roundBase: 0,        // rounds already on the server when this round began: both sides write the same index
     roundDone: false,
     sending: false,
     reactSeeded: false,
@@ -164,18 +176,34 @@
   }
   function joinWithCode(code) {
     homeErr(null);
-    state.room.code = code;
-    state.room.mode = 'online';
-    state.room.role = 'guest';
-    state.room.open = false;
-    show('join');
+    if (state.homeBusy) return;
+    var go = $('#scr-home .codego');
+    state.homeBusy = true;
+    if (go) go.classList.add('off');
+    function done(msg) {
+      state.homeBusy = false;
+      if (go) go.classList.remove('off');
+      if (msg) homeErr(msg);
+    }
+    // look the room up first: a dead code must say so here, not in a dead join screen
+    Net.auth().then(function () { return Net.get(code); }).then(function (room) {
+      if (!room) { done('الكود غلط أو الغرفة اتقفلت'); return; }
+      done(null);
+      state.room.code = code;
+      state.room.mode = 'online';
+      state.room.role = 'guest';
+      state.room.open = false;
+      show('join');
+    }, function (e) {
+      done(netErrText(e));
+    });
   }
 
   /* ---------- game info ---------- */
   /* ---------- create ---------- */
   function syncCreate() {
     var name = $('#scr-create input.nmin');
-    if (name) name.value = state.me.name || '';
+    if (name && document.activeElement !== name && name.value !== (state.me.name || '')) name.value = state.me.name || '';
     $$('#scr-create .gopt').forEach(function (p) { p.classList.toggle('on', p.dataset.g === state.me.gender); });
     $$('#scr-create .list .row').forEach(function (r) { r.classList.toggle('on', r.dataset.game === state.game); });
     var btn = $('#scr-create .bottom .primary');
@@ -200,6 +228,7 @@
     var btn = $('#scr-create .bottom .primary');
     if (btn) btn.addEventListener('click', function () {
       if (!(state.me.name && state.me.gender && state.game)) return;
+      writeMine(state.me);
       if (btn.dataset.busy) return;
       btn.dataset.busy = '1';
       createRoom().then(function () { delete btn.dataset.busy; },
@@ -260,7 +289,7 @@
   }
   function joinRoom() {
     var code = state.room.code;
-    var mine = { name: state.opp.name, gender: state.opp.gender };
+    var mine = { name: state.join.name, gender: state.join.gender };   // the guest's own name, not the host's
     return Net.auth().then(function () {
       // take the seat first: one round trip instead of two. Only a refusal needs
       // the extra read, to tell "no such room" from "someone is already in it".
@@ -274,6 +303,7 @@
     }).then(function () {
       {
         state.me = mine;
+        writeMine(mine);
         state.room = { code: code, open: false, mode: 'online', role: 'guest', sub: null, data: null };
         state.seat = 1;
         state.roundDone = false;
@@ -329,7 +359,9 @@
     return state.seat === 0 ? [x, o] : [o, x];
   }
   function writeRound(w) {
-    var idx = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
+    // both players see the same round, so both must aim at the same slot: the
+    // slot this round started from, not however many are there when we write
+    var idx = state.roundBase || 0;
     var tries = 0, done = false, ftries = 0;
     // a reset (rematch) is only allowed once the room says it is finished, so
     // that write is as load-bearing as the round itself
@@ -369,11 +401,13 @@
       state.roundDone = true;
       // next round: the winner starts; after a draw the start swaps
       state.nextStarter = w ? (w.player === 0 ? 0 : 1) : (state.starter === 1 ? 0 : 1);
-      if (w) {
+      var roundsOnServer = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
+      var alreadyCounted = roundsOnServer > (state.roundBase || 0);   // the other side's write got here first
+      if (w && !alreadyCounted) {
         state.score[(w.player === state.seat) ? 0 : 1] += 1;   // score is seat-ordered: me first
         if (state.room.mode === 'online') {
           state.optScore = true;
-          state.optBase = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
+          state.optBase = roundsOnServer;
         }
       }
       if (state.room.mode === 'online') writeRound(w);
@@ -403,13 +437,6 @@
     var mine = state.seat === 0 ? host : guest;
     var theirs = state.seat === 0 ? guest : host;
     if (mine && mine.name) state.me = { name: mine.name, gender: mine.gender };
-    if (!room.guest) {
-      state.opp = { name: '', gender: null };
-      state.netMoves = 0;
-      if (state.screen !== 'wait') show('wait'); else syncWait();
-      return;
-    }
-    state.opp = { name: theirs.name || '', gender: theirs.gender || null };
     var roomGame = room.game === 'mem' ? 'mem' : 'xo';   // a room with no game field is an XO room
     {
       if (state.game && state.game !== roomGame) {
@@ -421,6 +448,7 @@
         state.mem = null; state.memDealing = false; state.memDone = false; state.memRevealing = false; memAnimated = '';
         state.roundDone = false; state.nextStarter = null; state.starter = 0;
         state.netMoves = 0; state.optScore = false;
+        state.roundBase = Object.keys((state.room.data && state.room.data.rounds) || {}).length;
         stopCd(); cdUntil = 0; cdAsked = false; cdFallback = false;
         state.staleStart = true;         // the old round's start time must not start the new game at once
         if (state.screen !== 'wait') show('wait'); else syncWait();
@@ -428,6 +456,15 @@
         state.game = roomGame;
       }
     }
+    if (!room.guest) {
+      state.opp = { name: '', gender: null };
+      state.netMoves = 0;
+      // the host may be alone on the picker while changing the game: do not pull him back
+      if (state.screen === 'wait') syncWait();
+      else if (state.screen !== 'roompick') show('wait');
+      return;
+    }
+    state.opp = { name: theirs.name || '', gender: theirs.gender || null };
     // the room opened the game picker: both sides sit on it together
     if (room.pick === true && (state.screen === 'end' || state.screen === 'memend')) {
       syncRoomPick(); show('roompick');
@@ -500,6 +537,7 @@
     if (state.pendingMove != null && m.cells[state.pendingMove] === null) m.cells[state.pendingMove] = state.seat;
     m.turn = (moves + start) % 2;
     if (fresh) {
+      state.roundBase = Object.keys(room.rounds || {}).length;
       cancelPending(); state.endToken = (state.endToken || 0) + 1;
       state.roundDone = false; state.optScore = false; m.startedAt = Date.now();
       m.over = false; m.winner = null; m.line = null;
@@ -639,9 +677,12 @@
     if (h) h.innerHTML = 'قواعد ' + (g === 'mem' ? 'الصور المتطابقة' : '<span class="xo">XO</span>');
     var list = $('#wrules');
     if (list) {
+      var starter = state.room.mode === 'online'
+        ? (state.seat === 0 ? 'انت اللي تبدأ' : 'صاحب الغرفة اللي يبدأ')
+        : 'اللاعب الأول يبدأ';
       var items = g === 'mem'
-        ? ['٢٤ كارت مقلوب', 'كل دور تفتح كارتين', 'اتطابقوا؟ بتاخدهم وبتكمل. مش متطابقين؟ بيقفلوا والدور يروح لصاحبك', 'انت اللي تبدأ. اللي معاه أكتر أزواج يكسب']
-        : ['اللي يجمع ٣ في صف، أفقي أو عمودي أو مايل، يكسب', 'انت اللي تبدأ', 'مفيش وقت، خد راحتك'];
+        ? ['٢٤ كارت مقلوب', 'كل دور تفتح كارتين', 'اتطابقوا؟ بتاخدهم وبتكمل. مش متطابقين؟ بيقفلوا والدور يروح لصاحبك', starter + '. اللي معاه أكتر أزواج يكسب']
+        : ['اللي يجمع ٣ في صف، أفقي أو عمودي أو مايل، يكسب', starter, 'مفيش وقت، خد راحتك'];
       var nums = ['١', '٢', '٣', '٤'], html = '';
       for (var i = 0; i < items.length; i++) html += '<div class="li"><b>' + nums[i] + '</b> ' + items[i] + '</div>';
       list.innerHTML = html;
@@ -677,21 +718,79 @@
   }
   function wireWait() {
     var copy = $('#scr-wait .share .p');
-    if (copy) copy.addEventListener('click', function () { copyText(state.room.code || ''); });
+    if (copy) copy.addEventListener('click', function () { copyAndSay(state.room.code || '', copy); });
     var link = $('#scr-wait .share .g');
     if (link) link.addEventListener('click', function () {
       var base = location.href.split('?')[0].split('#')[0];
-      copyText(base + '?room=' + (state.room.code || ''));
+      var url = base + '?room=' + (state.room.code || '');
+      if (navigator.share) {
+        navigator.share({ title: 'دورك', text: 'العب معايا', url: url }).catch(function () {
+          copyAndSay(url, link);                     // sharing refused: put the link on the clipboard instead
+        });
+        return;
+      }
+      copyAndSay(url, link);
     });
     var change = $('#scr-wait .gamepick a');
-    if (change) change.addEventListener('click', function () { show('create'); });
+    if (change) change.addEventListener('click', function () {
+      // changing the game must not throw the room away: same code, same room
+      if (state.room.mode === 'online' && state.room.code) { syncRoomPick(); show('roompick'); return; }
+      show('create');
+    });
     var x = $('#scr-wait .top .x');
     if (x) x.addEventListener('click', function () { leaveRoom(true); });
 
   }
+  function copyFallback(t) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = t;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, t.length);
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
   function copyText(t) {
-    if (!t) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).catch(function () {}); }
+    if (!t) return Promise.resolve(false);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return copyFallback(t); });
+    }
+    return Promise.resolve(copyFallback(t));
+  }
+  /* the button answers: «اتنسخ» when it worked, «مش قادر أنسخ» when the browser said no */
+  function flashLabel(el, msg) {
+    if (!el) return;
+    if (!el.dataset.orig) el.dataset.orig = el.innerHTML;
+    el.innerHTML = msg;
+    if (el.__flashT) clearTimeout(el.__flashT);
+    el.__flashT = setTimeout(function () {
+      el.innerHTML = el.dataset.orig;
+      delete el.dataset.orig;
+      el.__flashT = null;
+    }, 1700);
+  }
+  function copyBox(t) {
+    var box = $('#copybox');
+    if (!box) return;
+    var input = $('.val', box);
+    if (input) { input.value = t; }
+    box.hidden = false;
+    setTimeout(function () { if (input) { input.focus(); input.select(); } }, 60);
+  }
+  function copyAndSay(t, el) {
+    return copyText(t).then(function (ok) {
+      if (ok) { flashLabel(el, 'اتنسخ'); return true; }
+      flashLabel(el, 'انسخه بنفسك');
+      copyBox(t);                       // the browser refused: hand the text over instead of failing silently
+      return false;
+    });
   }
 
   /* ---------- join ---------- */
@@ -699,25 +798,28 @@
     var chip = $('#scr-join .head .chip');
     if (chip) chip.textContent = 'كود ' + (state.room.code || '----');
     var name = $('#scr-join input.nmin');
-    if (name) name.value = state.opp.name || '';
-    $$('#scr-join .gopt').forEach(function (p) { p.classList.toggle('on', p.dataset.g === state.opp.gender); });
+    // the field belongs to the guest: the room's data must never type in it
+    if (name && document.activeElement !== name && name.value !== (state.join.name || '')) {
+      name.value = state.join.name || '';
+    }
+    $$('#scr-join .gopt').forEach(function (p) { p.classList.toggle('on', p.dataset.g === state.join.gender); });
     var btn = $('#scr-join .acts .primary');
-    if (btn) btn.classList.toggle('off', !(state.opp.name && state.opp.gender));
+    if (btn) btn.classList.toggle('off', !(state.join.name && state.join.gender));
   }
   function wireJoin() {
     var name = $('#scr-join input.nmin');
-    if (name) name.addEventListener('input', function () { state.opp.name = name.value.trim(); syncJoin(); });
+    if (name) name.addEventListener('input', function () { state.join.name = name.value.trim(); syncJoin(); });
     $$('#scr-join .gopt').forEach(function (p) {
       p.dataset.g = p.textContent.trim() === 'بنت' ? 'f' : 'm';
-      p.addEventListener('click', function () { state.opp.gender = p.dataset.g; syncJoin(); });
+      p.addEventListener('click', function () { state.join.gender = p.dataset.g; syncJoin(); });
     });
     var back = $('#scr-join .head .back, #scr-join .acts .ghost-btn');
     if (back) back.addEventListener('click', function () { show(state.room.open ? 'wait' : 'home'); });
     var btn = $('#scr-join .acts .primary');
     if (btn) btn.addEventListener('click', function () {
       if (btn.dataset.busy) return;                                  // one tap, one request
-      if (!(state.opp.name && state.opp.gender)) {
-        joinErr(state.opp.name ? 'اختار ولد أو بنت' : 'اكتب اسمك الأول');
+      if (!(state.join.name && state.join.gender)) {
+        joinErr(state.join.name ? 'اختار ولد أو بنت' : 'اكتب اسمك الأول');
         return;
       }
       if (state.room.mode !== 'online') { startMatch(); return; }
@@ -727,8 +829,9 @@
       var slow = setTimeout(function () {
         joinErr('النت بطيء، لسه بنحاول');
       }, 3500);
+      var hard = setTimeout(function () { end('الكود غلط أو الغرفة اتقفلت'); }, 6000);
       function end(msg) {
-        clearTimeout(slow);
+        clearTimeout(slow); clearTimeout(hard);
         delete btn.dataset.busy;
         busy(btn, false);
         if (msg) joinErr(msg);
@@ -1077,6 +1180,19 @@
     if (err) err.hidden = true;
     state.pickBusy = true;
     var code = state.room.code, prev = state.game;
+    var alone = !(state.room.data && state.room.data.guest);
+    if (alone) {
+      // nobody has joined yet: just change the room's game, no countdown to start
+      Net.setGame(code, g).then(function () {
+        state.pickBusy = false;
+        if (state.screen !== 'wait') show('wait'); else syncWait();
+      }, function (e) {
+        state.pickBusy = false;
+        if (window.console) console.warn('game change refused', e && (e.status || e.message));
+        if (err) err.hidden = false;
+      });
+      return;
+    }
     var chain = Promise.resolve();
     if (prev === 'xo') chain = Net.rematch(code, 0).catch(function () {});
     chain.then(function () {
@@ -1161,6 +1277,13 @@
   }
 
   /* ---------- closed ---------- */
+  function wireCopyBox() {
+    var box = $('#copybox');
+    if (!box) return;
+    var ok = $('.ok', box);
+    if (ok) ok.addEventListener('click', function () { box.hidden = true; });
+    box.addEventListener('click', function (e) { if (e.target === box) box.hidden = true; });
+  }
   function wireClosed() {
     var b = $('#scr-closed .primary, #scr-closed .ghost-btn');
     if (b) b.addEventListener('click', function () { show('home'); });
@@ -1472,7 +1595,7 @@
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
     Net.primeClock();
-    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed(); wireRoomPick();
+    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed(); wireRoomPick(); wireCopyBox();
     wireMem(); wireMemEnd(); wireConfirm();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {
