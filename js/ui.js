@@ -186,14 +186,16 @@
       if (msg) homeErr(msg);
     }
     // look the room up first: a dead code must say so here, not in a dead join screen
-    Net.auth().then(function () { return Net.get(code); }).then(function (room) {
+    Net.auth().then(function () { return Net.get(code); }).then(function (room) {   // room is the room snapshot
       if (!room) { done('الكود غلط أو الغرفة اتقفلت'); return; }
       done(null);
       state.room.code = code;
       state.room.mode = 'online';
       state.room.role = 'guest';
       state.room.open = false;
+      state.game = room.game === 'mem' ? 'mem' : 'xo';     // the room decides the game, not a default
       show('join');
+      watchJoinRoom(code);
     }, function (e) {
       done(netErrText(e));
     });
@@ -289,6 +291,7 @@
   }
   function joinRoom() {
     var code = state.room.code;
+    stopJoinWatch();
     var mine = { name: state.join.name, gender: state.join.gender };   // the guest's own name, not the host's
     return Net.auth().then(function () {
       // take the seat first: one round trip instead of two. Only a refusal needs
@@ -794,7 +797,41 @@
   }
 
   /* ---------- join ---------- */
+  var XO_HERO = '<svg viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>';
+  var MEM_HERO = '<svg viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>';
+  /* the join screen must show the game the room is actually set to, and keep up
+     with it while the guest is still filling the form */
+  function watchJoinRoom(code) {
+    stopJoinWatch();
+    if (!code) return;
+    state.joinWatch = Net.subscribe(code, function (room) {
+      if (!room) return;                                  // closed room: the join itself will say so
+      var g = room.game === 'mem' ? 'mem' : 'xo';
+      if (state.game !== g) { state.game = g; if (state.screen === 'join') syncJoin(); }
+    }, function () {});
+  }
+  function stopJoinWatch() {
+    if (state.joinWatch) { state.joinWatch.stop(); state.joinWatch = null; }
+  }
+  function paintJoinGame() {
+    var g = state.game === 'mem' ? 'mem' : 'xo';
+    var hero = $('#join-hero');
+    if (hero) hero.innerHTML = g === 'mem' ? MEM_HERO : XO_HERO;
+    var title = $('#join-title');
+    if (title) title.innerHTML = g === 'mem' ? 'الصور المتطابقة' : '<span class="xo">XO</span>';
+    var sub = $('#join-sub');
+    if (sub) sub.textContent = g === 'mem'
+      ? '٢٤ كارت مقلوب. كل دور تفتح كارتين، لو اتطابقوا بتاخدهم وبتكمل، ولو لأ بيقفلوا والدور يروح لصاحبك. اللي معاه أكتر أزواج يكسب.'
+      : 'الطاولة ٣ في ٣. كل واحد بيحط علامته، واحد إكس والتاني أو، بالتبادل. اللي يجمع ٣ في صف أفقي أو عمودي أو مايل الأول يكسب.';
+    var meta = $('#join-meta');
+    if (meta) meta.innerHTML = g === 'mem'
+      ? '<span><i></i> لاعبين اتنين</span><span class="b"><i></i> ١٢ زوج</span>'
+      : '<span><i></i> لاعبين اتنين</span><span class="b"><i></i> الجولة دقيقتين</span>';
+  }
   function syncJoin() {
+    paintJoinGame();
+    // always be watching the room while this screen is up, however we got here
+    if (state.room.mode === 'online' && state.room.code && !state.joinWatch) watchJoinRoom(state.room.code);
     var chip = $('#scr-join .head .chip');
     if (chip) chip.textContent = 'كود ' + (state.room.code || '----');
     var name = $('#scr-join input.nmin');
@@ -814,7 +851,7 @@
       p.addEventListener('click', function () { state.join.gender = p.dataset.g; syncJoin(); });
     });
     var back = $('#scr-join .head .back, #scr-join .acts .ghost-btn');
-    if (back) back.addEventListener('click', function () { show(state.room.open ? 'wait' : 'home'); });
+    if (back) back.addEventListener('click', function () { stopJoinWatch(); show(state.room.open ? 'wait' : 'home'); });
     var btn = $('#scr-join .acts .primary');
     if (btn) btn.addEventListener('click', function () {
       if (btn.dataset.busy) return;                                  // one tap, one request
@@ -1604,6 +1641,7 @@
       if (last && last.code === want) { resume(); return; }   // already in this room on this device
       state.room = { code: want, open: false, mode: 'online', role: 'guest', sub: null, data: null };
       show('join');
+      watchJoinRoom(want);
       return;
     }
     if (q.get('screen')) {
