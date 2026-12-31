@@ -134,7 +134,7 @@
     var create = $('#scr-home .primary');
     if (create) create.addEventListener('click', function () { state.room.mode = 'online'; state.game = null; show('create'); });
     var local = $('#home-local');
-    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; if (!state.game) state.game = 'xo'; show('local'); });
+    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; state.game = null; show('local'); });
     $$('#home-games .gcard').forEach(function (t) {
       t.addEventListener('click', function () { state.game = t.dataset.game; state.room.mode = 'online'; show('game'); });
     });
@@ -670,11 +670,12 @@
         p.classList.toggle('on', p.dataset.g === localG[i]);
       });
     });
+    $$('#scr-local .list .row').forEach(function (r) { r.classList.toggle('on', r.dataset.game === state.game); });
     var title = $('#ltitle');
     if (title) title.textContent = state.game ? gameName(state.game) : 'لعبة اتنين';
     var go = $('#local-go');
     if (go) {
-      var ok = localG[0] && localG[1] &&
+      var ok = state.game && localG[0] && localG[1] &&
                ($('#scr-local .nm1') || {}).value && ($('#scr-local .nm2') || {}).value;
       go.classList.toggle('off', !ok);
     }
@@ -692,11 +693,14 @@
         p.addEventListener('click', function () { localG[pair[1]] = p.dataset.g; paintLocalG(); });
       });
     });
+    $$('#scr-local .list .row').forEach(function (r) {
+      r.addEventListener('click', function () { state.game = r.dataset.game; paintLocalG(); });
+    });
     [n1, n2].forEach(function (el) { if (el) el.addEventListener('input', paintLocalG); });
     paintLocalG();
     function start() {
       var a = (n1 && n1.value || '').trim(), b = (n2 && n2.value || '').trim();
-      if (!(a && b && localG[0] && localG[1])) return;
+      if (!(a && b && localG[0] && localG[1] && state.game)) return;
       if (state.game === 'mem') startLocalMem(a, b, localG[0], localG[1]);
       else startLocal(a, b, localG[0], localG[1]);
     }
