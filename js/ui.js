@@ -493,24 +493,31 @@
         // the host stamps the shared start time; both sides count from that one number
         if (state.seat === 0 && !cdAsked) {
           cdAsked = true;
-          Net.setStart(state.room.code, Net.nowMs() + CD_MS).catch(function () {});
+          // stamp the one shared moment only once this device knows its clock offset
+          Net.clockReady().then(function () {
+            return Net.setStart(state.room.code, Net.nowMs() + CD_MS);
+          }).catch(function () {});
         }
         if (!cdWait) {
           cdWait = setTimeout(function () {
             cdWait = null;
             if (!(state.room.data && state.room.data.startAt)) {
-              cdFallback = true;                     // rules not there yet: both fall back locally
-              cdUntil = Net.nowMs() + CD_MS;
-              if (state.room.data) applyRoom(state.room.data);
+              // only if the shared stamp really never arrived: both sides still count
+              // from the server clock, so they stay within a few milliseconds
+              cdFallback = true;
+              Net.clockReady().then(function () {
+                cdUntil = Net.nowMs() + CD_MS;
+                if (state.room.data) applyRoom(state.room.data);
+              });
             }
-          }, 2500);
+          }, 6000);
         }
         if (state.screen !== 'wait') show('wait'); else syncWait();
         return;
       }
       if (cdLeft() > 0) {
         if (state.screen !== 'wait') show('wait'); else syncWait();
-        runCd(cdUntil);
+        Net.clockReady().then(function () { if (cdUntil) runCd(cdUntil); });   // draw only with the offset known
         return;
       }
       state.roundBegun = true;
@@ -644,9 +651,20 @@
   var MEM_MINI = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>';
   /* ---------- the room countdown: both devices count from the room's own startAt ---------- */
   var CD_MS = 10000;
-  var cdTimer = null, cdUntil = 0, cdAsked = false, cdFallback = false, cdWait = null;
+  var cdTimer = null, cdEnd = null, cdUntil = 0, cdAsked = false, cdFallback = false, cdWait = null;
+  function scheduleFlip() {
+    if (cdTimer) { clearTimeout(cdTimer); cdTimer = null; }
+    var left = cdLeft();
+    if (left <= 0) return;
+    var toNext = left - (Math.ceil(left / 1000) - 1) * 1000;   // ms until the digit itself changes
+    cdTimer = setTimeout(function () { cdTimer = null; paintCd(); }, Math.max(6, toNext + 3));
+  }
   function arNum(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
-  function stopCd() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } if (cdWait) { clearTimeout(cdWait); cdWait = null; } }
+  function stopCd() {
+    if (cdTimer) { clearTimeout(cdTimer); cdTimer = null; }
+    if (cdEnd) { clearTimeout(cdEnd); cdEnd = null; }
+    if (cdWait) { clearTimeout(cdWait); cdWait = null; }
+  }
   function cdLeft() { return cdUntil - Net.nowMs(); }
   /* 10..3 «ثواني ونبدأ» / 2 «ثانيتين ونبدأ» / 1 «ثانية ونبدأ» */
   function cdWords(secs) {
@@ -666,11 +684,16 @@
     if (left <= 0) {
       stopCd();
       if (state.room.data) applyRoom(state.room.data);
+      return;
     }
+    scheduleFlip();                     // wake exactly on the next digit change
   }
   function runCd(until) {
     cdUntil = until;
-    if (!cdTimer) cdTimer = setInterval(paintCd, 100);
+    // every repaint is pinned to the shared moment: the digit flips and the board
+    // opens on both devices within a few milliseconds of each other
+    if (cdEnd) clearTimeout(cdEnd);
+    cdEnd = setTimeout(function () { cdEnd = null; paintCd(); }, Math.max(0, cdLeft()) + 4);
     paintCd();
   }
   function resetCd() {

@@ -197,13 +197,29 @@ var Net = (function () {
   }
 
   /* ---------- the shared clock: a room countdown must not run on each device's own time ---------- */
-  var srvOff = 0, clockPrimed = false;
+  var srvOff = 0, clockPrimed = false, clockWaiters = [], clockSettled = false;
+  /* every shared moment in a room is a server timestamp, so each device has to
+     know how far its own clock is from the server's before it reads one */
+  function settleClock() {
+    if (clockSettled) return;
+    clockSettled = true;
+    var w = clockWaiters; clockWaiters = [];
+    w.forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
   function primeClock() {
-    if (clockPrimed) return;
+    if (clockPrimed) return clockReady();
     clockPrimed = true;
+    var done = function () { settleClock(); };
     fetch(DB + '/.info/serverTimeOffset.json').then(function (r) { return r.json(); })
       .then(function (v) { if (typeof v === 'number' && isFinite(v)) srvOff = v; })
-      .catch(function () {});
+      .catch(function () {})
+      .then(done, done);
+    setTimeout(done, 2500);            // never hang on it: the offset is a correction, not a gate
+    return clockReady();
+  }
+  function clockReady() {
+    if (clockSettled) return Promise.resolve(srvOff);
+    return new Promise(function (res) { clockWaiters.push(function () { res(srvOff); }); });
   }
   function nowMs() { return Date.now() + srvOff; }
   function setStart(code, ts) { return api('PUT', '/rooms/' + code + '/startAt', ts); }
@@ -229,7 +245,8 @@ var Net = (function () {
     auth: auth, uid: function () { return s && s.uid; },
     create: create, join: join, get: get, memSet: memSet, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
-    setStart: setStart, startNewGame: startNewGame, setPick: setPick, setGame: setGame, primeClock: primeClock, nowMs: nowMs,
+    setStart: setStart, startNewGame: startNewGame, setPick: setPick, setGame: setGame,
+    primeClock: primeClock, clockReady: clockReady, nowMs: nowMs,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };
 })();
