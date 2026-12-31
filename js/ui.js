@@ -52,7 +52,6 @@
     if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'wait') { syncWait(); }
-    if (id === 'game') { syncGame(); }
     if (id === 'mem') {
       memBuild(); wireReact($('#scr-mem .rrow'));
       var memBar = $('#scr-mem .rrow');
@@ -135,9 +134,6 @@
     if (create) create.addEventListener('click', function () { state.room.mode = 'online'; state.game = null; show('create'); });
     var local = $('#home-local');
     if (local) local.addEventListener('click', function () { state.room.mode = 'local'; state.game = null; show('local'); });
-    $$('#home-games .gcard').forEach(function (t) {
-      t.addEventListener('click', function () { state.game = t.dataset.game; state.room.mode = 'online'; show('game'); });
-    });
     renderCodeBoxes();
   }
   function homeErr(msg) {
@@ -175,29 +171,6 @@
   }
 
   /* ---------- game info ---------- */
-  function syncGame() {
-    var info = GAMEINFO[state.game || 'xo'];
-    var hero = $('#ghero'); if (hero) hero.innerHTML = info.hero;
-    var t = $('#gtitle'); if (t) t.innerHTML = info.title;
-    var sub = $('#gsub'); if (sub) sub.textContent = info.sub;
-    var meta = $('#gmeta');
-    if (meta) meta.innerHTML = '<span><i></i> ' + info.meta[0] + '</span><span class="b"><i></i> ' + info.meta[1] + '</span>';
-  }
-  function wireGame() {
-    var g = $('#scr-game');
-    var go = $('#scr-game .primary');
-    if (go) go.addEventListener('click', function () {
-      if (state.room.mode === 'local') { show('local'); return; }   // same device: names first
-      show('create');
-    });
-    var same = $('#game-local');
-    if (same) same.addEventListener('click', function () { state.room.mode = 'local'; show('local'); });
-    var back = $('#game-back');
-    if (back) back.addEventListener('click', function () { show('home'); });
-    var gx = $('#scr-game .back, #scr-game .x');
-    if (gx) gx.addEventListener('click', function () { show('home'); });
-  }
-
   /* ---------- create ---------- */
   function syncCreate() {
     var name = $('#scr-create input.nmin');
@@ -965,7 +938,7 @@
     if (other) other.addEventListener('click', function () {
       if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('create'); return; }
       state.room.open = false;
-      show('game');           // pick a game first, then the names screen
+      show('home');
     });
     var x = $('#scr-end .xabs');
     if (x) x.addEventListener('click', function () { leaveAsk(); });
@@ -1004,20 +977,7 @@
   /* ---------- matching pairs ---------- */
   var MEM_REVEAL = 900;
   var memTimer = null, memAnimated = '', memAudio = {};
-  var GAMEINFO = {
-    xo: {
-      title: '<span class="xo">XO</span>',
-      sub: 'الطاولة ٣ في ٣. كل واحد بيحط علامته، واحد إكس والتاني أو، بالتبادل. اللي يجمع ٣ في صف أفقي أو عمودي أو مايل الأول يكسب.',
-      hero: '<svg viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>',
-      meta: ['لاعبين اتنين', 'الجولة دقيقتين']
-    },
-    mem: {
-      title: 'الصور المتطابقة',
-      sub: '٢٤ كارت مقلوب. كل دور تفتح كارتين: لو اتطابقوا بتاخدهم وبتكمل، ولو لأ بيقفلوا والدور يروح لصاحبك. اللي يجمع أكثر أزواج يكسب.',
-      hero: '<svg viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.1" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.1"/></svg>',
-      meta: ['لاعبين اتنين', '١٢ زوج']
-    }
-  };
+
   function gameName(g) { return g === 'mem' ? 'الصور المتطابقة' : 'XO'; }
 
   function memSound(kind) {
@@ -1328,7 +1288,7 @@
     wirePress();
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
-    wireHome(); wireGame(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
+    wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
     wireMem(); wireMemEnd(); wireConfirm();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {

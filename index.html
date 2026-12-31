@@ -16,7 +16,9 @@
 <!-- home -->
 <section class="scr" id="scr-home" data-screen="home">
 <style>
-#scr-home .head{display:flex;align-items:center;justify-content:space-between;height:32px}#scr-home .brand{display:flex;align-items:center;gap:10px}#scr-home .mark{position:relative;width:32px;height:26px}#scr-home .mark i{position:absolute;width:19px;height:19px;border-radius:6px;border:2px solid var(--ink);display:block}#scr-home .mark i.a{background:var(--coral);top:0;right:0;transform:rotate(-7deg)}#scr-home .mark i.b{background:var(--mint);bottom:0;left:0;transform:rotate(5deg)}#scr-home .brand b{font-family:"Almarai";font-weight:900;font-size:20px;letter-spacing:-.6px}#scr-home .chip{border:1.4px solid var(--line);border-radius:99px;padding:5px 11px;font-size:10.5px;color:var(--soft);font-family:"Almarai";font-weight:400}#scr-home h1{margin-top:auto}#scr-home .codewrap{margin-bottom:auto}#scr-home .sub{margin-top:10px;max-width:296px}#scr-home .primary{margin-top:22px}#scr-home .codewrap{margin-top:20px}#scr-home .codelabel{font-size:11px;color:var(--soft);margin-bottom:8px;display:block}#scr-home .coderow{display:flex;align-items:center;gap:9px}#scr-home .codebox{display:flex;gap:7px;flex:1;position:relative}#scr-home .codein{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;background:transparent;font-size:16px;font-family:inherit;direction:ltr;text-align:center;padding:0;margin:0;z-index:2;cursor:text;-webkit-appearance:none;appearance:none;border-radius:10px}#scr-home .codebox span{flex:1;height:44px;border:1.5px dashed rgba(27,36,48,.3);border-radius:10px;display:flex;align-items:center;justify-content:center;color:rgba(27,36,48,.22);font-size:13px}#scr-home .codebox span.cur{border-style:solid;border-color:rgba(62,127,121,.75)}#scr-home .codebox span.cur i{width:1.5px;height:17px;background:var(--mint);display:block}#scr-home .codego{height:44px;padding:0 16px;border-radius:10px;border:1.6px solid rgba(62,127,121,.4);font-family:"Almarai";font-weight:700;font-size:12.5px;color:var(--mint);display:flex;align-items:center;background:rgba(62,127,121,.06)}#scr-home .codego.off{color:rgba(27,36,48,.34);border-color:rgba(27,36,48,.14);background:rgba(27,36,48,.05)}#scr-home .sechead{margin-top:26px;display:flex;align-items:baseline;justify-content:space-between}#scr-home .sechead a{font-size:11px;color:var(--soft);text-decoration:none;border-bottom:1px solid rgba(27,36,48,.28);padding-bottom:1px}#scr-home .grid{margin-top:12px;flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:12px}#scr-home .games{margin-top:20px}#scr-home .glist{display:flex;flex-direction:column;gap:12px;margin-top:10px}#scr-home .gcard{display:flex;align-items:center;gap:12px;background:var(--cream);border:2px solid var(--ink);border-radius:16px;padding:12px 14px;box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-home .gcard .ic{width:34px;height:34px;flex:0 0 34px}#scr-home .gcard .tx{flex:1}#scr-home .gcard .nm{font-family:"Almarai";font-weight:800;font-size:15px;color:var(--ink)}#scr-home .gcard .mt{font-size:10.5px;color:#6C7773;margin-top:1px}#scr-home .gcard .chev{display:flex;align-items:center}#stage [hidden]{display:none !important}#scr-home .tile{background:var(--cream);border:2px solid var(--ink);border-radius:14px;height:100%;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:9px;box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-home .tile .ic{width:28px;height:28px}#scr-home .tile .nm{font-family:"Almarai";font-weight:800;font-size:12.5px;color:var(--ink);line-height:1.35}#scr-home .tile .mt{font-size:9px;color:#6C7773;margin-top:1px}#scr-home .foot{margin-top:auto;display:flex;align-items:center;gap:6px;font-size:10px;color:rgba(27,36,48,.4)}#scr-home .dot{width:4px;height:4px;border-radius:99px;background:rgba(27,36,48,.32)}#scr-home .err{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink);margin-top:9px;font-weight:700}#scr-home .err i{width:6px;height:6px;border-radius:2px;background:var(--mint);display:block;transform:rotate(45deg)}#scr-home .err[hidden]{display:none}#scr-home .code, #scr-home .pl .sc, #scr-home .score .num, #scr-home .hist .h, #scr-home .dash, #scr-home .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
+#scr-home .screen{padding-bottom:calc(114px + env(safe-area-inset-bottom))}#scr-home .head{display:flex;align-items:center;justify-content:space-between;height:32px}#scr-home .brand{display:flex;align-items:center;gap:10px}#scr-home .mark{position:relative;width:32px;height:26px}#scr-home .mark i{position:absolute;width:19px;height:19px;border-radius:6px;border:2px solid var(--ink);display:block}#scr-home .mark i.a{background:var(--coral);top:0;right:0;transform:rotate(-7deg)}#scr-home .mark i.b{background:var(--mint);bottom:0;left:0;transform:rotate(5deg)}#scr-home .brand b{font-family:"Almarai";font-weight:900;font-size:20px;letter-spacing:-.6px}#scr-home .chip{border:1.4px solid var(--line);border-radius:99px;padding:5px 11px;font-size:10.5px;color:var(--soft);font-family:"Almarai";font-weight:400}#scr-home h1{margin-top:auto}#scr-home .codewrap{margin-bottom:auto}#scr-home .sub{margin-top:10px;max-width:296px}#scr-home .primary{margin-top:22px}#scr-home .codewrap{margin-top:20px}#scr-home .codelabel{font-size:11px;color:var(--soft);margin-bottom:8px;display:block}#scr-home .coderow{display:flex;align-items:center;gap:9px}#scr-home .codebox{display:flex;gap:7px;flex:1;position:relative}#scr-home .codein{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;background:transparent;font-size:16px;font-family:inherit;direction:ltr;text-align:center;padding:0;margin:0;z-index:2;cursor:text;-webkit-appearance:none;appearance:none;border-radius:10px}#scr-home .codebox span{flex:1;height:44px;border:1.5px dashed rgba(27,36,48,.3);border-radius:10px;display:flex;align-items:center;justify-content:center;color:rgba(27,36,48,.22);font-size:13px}#scr-home .codebox span.cur{border-style:solid;border-color:rgba(62,127,121,.75)}#scr-home .codebox span.cur i{width:1.5px;height:17px;background:var(--mint);display:block}#scr-home .codego{height:44px;padding:0 16px;border-radius:10px;border:1.6px solid rgba(62,127,121,.4);font-family:"Almarai";font-weight:700;font-size:12.5px;color:var(--mint);display:flex;align-items:center;background:rgba(62,127,121,.06)}#scr-home .codego.off{color:rgba(27,36,48,.34);border-color:rgba(27,36,48,.14);background:rgba(27,36,48,.05)}#scr-home .sechead{margin-top:26px;display:flex;align-items:baseline;justify-content:space-between}#scr-home .sechead a{font-size:11px;color:var(--soft);text-decoration:none;border-bottom:1px solid rgba(27,36,48,.28);padding-bottom:1px}#scr-home .grid{margin-top:12px;flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:12px}#scr-home .games{margin-top:20px}#scr-home .or{margin-top:28px;margin-bottom:24px;text-align:center;font-size:13px;color:rgba(27,36,48,.62)}
+#scr-home #home-local{margin-top:0}
+#scr-home .glist{display:flex;flex-direction:column;gap:12px;margin-top:10px}#scr-home .gcard{display:flex;align-items:center;gap:12px;background:var(--cream);border:2px solid var(--ink);border-radius:16px;padding:12px 14px;box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-home .gcard .ic{width:34px;height:34px;flex:0 0 34px}#scr-home .gcard .tx{flex:1}#scr-home .gcard .nm{font-family:"Almarai";font-weight:800;font-size:15px;color:var(--ink)}#scr-home .gcard .mt{font-size:10.5px;color:#6C7773;margin-top:1px}#scr-home .gcard .chev{display:flex;align-items:center}#stage [hidden]{display:none !important}#scr-home .tile{background:var(--cream);border:2px solid var(--ink);border-radius:14px;height:100%;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:9px;box-shadow:3px 3px 0 rgba(27,36,48,.16)}#scr-home .tile .ic{width:28px;height:28px}#scr-home .tile .nm{font-family:"Almarai";font-weight:800;font-size:12.5px;color:var(--ink);line-height:1.35}#scr-home .tile .mt{font-size:9px;color:#6C7773;margin-top:1px}#scr-home .foot{margin-top:auto;display:flex;align-items:center;gap:6px;font-size:10px;color:rgba(27,36,48,.4)}#scr-home .dot{width:4px;height:4px;border-radius:99px;background:rgba(27,36,48,.32)}#scr-home .err{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink);margin-top:9px;font-weight:700}#scr-home .err i{width:6px;height:6px;border-radius:2px;background:var(--mint);display:block;transform:rotate(45deg)}#scr-home .err[hidden]{display:none}#scr-home .code, #scr-home .pl .sc, #scr-home .score .num, #scr-home .hist .h, #scr-home .dash, #scr-home .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
 </style>
 <div class="grain"></div>
 <div class="screen">
@@ -44,21 +46,6 @@
     <div class="err" id="home-err" hidden><i></i> الكود غلط أو الغرفة اتقفلت</div>
   </div>
 
-  <div class="games" id="home-games">
-    <div class="sechead"><span class="label">الألعاب</span></div>
-    <div class="glist">
-      <div class="gcard" data-game="xo">
-        <svg class="ic" viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>
-        <div class="tx"><div class="nm"><span class="xo">XO</span></div><div class="mt">٣ في صف</div></div>
-        <span class="chev"><svg width="9" height="15" viewBox="0 0 24 24" fill="none" stroke="rgba(27,36,48,.22)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12l7 7"/></svg></span>
-      </div>
-      <div class="gcard" data-game="mem">
-        <svg class="ic" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>
-        <div class="tx"><div class="nm">الصور المتطابقة</div><div class="mt">٢٤ كارت</div></div>
-        <span class="chev"><svg width="9" height="15" viewBox="0 0 24 24" fill="none" stroke="rgba(27,36,48,.22)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12l7 7"/></svg></span>
-      </div>
-    </div>
-  </div>
 </section>
 
 <!-- local setup -->
@@ -113,12 +100,12 @@
   <div class="list">
     <div class="row" data-game="xo">
       <svg class="ic" viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>
-      <div class="tx"><div class="nm"><span class="xo">XO</span></div><div class="mt">٣ في صف</div></div>
+      <div class="tx"><div class="nm"><span class="xo">XO</span></div><div class="mt">اللي يكمل ٣ في صف يكسب</div></div>
       <div class="tick"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FBFCFC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6"/></svg></div>
     </div>
     <div class="row" data-game="mem">
       <svg class="ic" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>
-      <div class="tx"><div class="nm">الصور المتطابقة</div><div class="mt">٢٤ كارت</div></div>
+      <div class="tx"><div class="nm">الصور المتطابقة</div><div class="mt">طابق ١٢ زوج قبل صاحبك</div></div>
       <div class="tick"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FBFCFC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6"/></svg></div>
     </div>
   </div>
@@ -128,38 +115,7 @@
 </section>
 
 <!-- game -->
-<section class="scr" id="scr-game" data-screen="game">
-<style>
-#scr-game .head{display:flex;align-items:center;justify-content:space-between;height:32px}#scr-game .back{width:34px;height:34px;border-radius:99px;border:1.6px solid rgba(27,36,48,.22);display:flex;align-items:center;justify-content:center}#scr-game .chip{border:1.4px solid rgba(27,36,48,.16);border-radius:99px;padding:5px 11px;font-size:10.5px;color:var(--soft);font-family:"Almarai";font-weight:400}#scr-game .body{flex:1;display:flex;flex-direction:column;justify-content:center;padding:10px 0 22px}#scr-game .hero{background:var(--cream);border:2px solid var(--ink);border-radius:20px;height:172px;display:flex;align-items:center;justify-content:center;box-shadow:5px 5px 0 rgba(27,36,48,.16)}#scr-game .hero svg{width:104px;height:104px}#scr-game h1{margin-top:20px;font-size:32px}#scr-game .sub{margin-top:10px;max-width:326px;font-size:14px}#scr-game .meta{margin-top:18px;display:flex;gap:9px}#scr-game .meta span{display:flex;align-items:center;gap:7px;border:1.5px solid rgba(27,36,48,.16);border-radius:11px;padding:8px 12px;font-size:11.5px;font-weight:700;color:var(--soft)}#scr-game .meta i{width:5px;height:5px;border-radius:99px;display:block;background:var(--coral)}#scr-game .meta span.b i{background:var(--mint)}#scr-game .acts{margin-top:auto;display:flex;flex-direction:column;gap:10px}#scr-game .code, #scr-game .pl .sc, #scr-game .score .num, #scr-game .hist .h, #scr-game .dash, #scr-game .chip{font-family:"IBM Plex Sans","Almarai",sans-serif !important}
-</style>
-<div class="grain"></div>
-<div class="screen">
-  <div class="head">
-    <div class="back"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1B2430" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
-    <span class="chip">لعبة اتنين</span>
-  </div>
 
-  <div class="body">
-  <div class="hero" id="ghero">
-    <svg viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>
-  </div>
-
-  <h1 id="gtitle"><span class="xo">XO</span></h1>
-  <p class="sub" id="gsub">الطاولة ٣ في ٣. كل واحد بيحط علامته، واحد إكس والتاني أو، بالتبادل. اللي يجمع ٣ في صف أفقي أو عمودي أو مايل الأول يكسب.</p>
-
-  <div class="meta" id="gmeta">
-    <span><i></i> لاعبين اتنين</span>
-    <span class="b"><i></i> الجولة دقيقتين</span>
-  </div>
-  </div>
-
-  <div class="acts">
-    <div class="primary">يلا نلعب</div>
-    <div class="ghost-btn" id="game-local">العب على نفس الجهاز</div>
-    <div class="ghost-btn" id="game-back">رجوع</div>
-  </div>
-</div>
-</section>
 
 <!-- create -->
 <section class="scr" id="scr-create" data-screen="create">
@@ -192,7 +148,7 @@
   <div class="list">
     <div class="row" data-game="xo">
       <svg class="ic" viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>
-      <div class="tx"><div class="nm"><span class="xo">XO</span></div><div class="mt">٣ في صف</div></div>
+      <div class="tx"><div class="nm"><span class="xo">XO</span></div><div class="mt">اللي يكمل ٣ في صف يكسب</div></div>
       <div class="tick"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FBFCFC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6"/></svg></div>
     </div>
                           <div class="row" data-game="four">
@@ -217,8 +173,8 @@
     </div>
     <div class="row" data-game="mem">
       <svg class="ic" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.2" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#D9E0E2"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1"/></svg>
-      <div class="tx"><div class="nm">الصور المتطابقة</div><div class="mt">٢٤ كارت</div></div>
-      <div class="tick"></div>
+      <div class="tx"><div class="nm">الصور المتطابقة</div><div class="mt">طابق ١٢ زوج قبل صاحبك</div></div>
+      <div class="tick"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FBFCFC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6"/></svg></div>
     </div>
   </div>
 
