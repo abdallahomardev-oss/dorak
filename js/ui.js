@@ -192,8 +192,10 @@
     });
     var same = $('#game-local');
     if (same) same.addEventListener('click', function () { state.room.mode = 'local'; show('local'); });
-    var back = $('#scr-game .ghost-btn, #scr-game .back, #scr-game .x');
+    var back = $('#game-back');
     if (back) back.addEventListener('click', function () { show('home'); });
+    var gx = $('#scr-game .back, #scr-game .x');
+    if (gx) gx.addEventListener('click', function () { show('home'); });
   }
 
   /* ---------- create ---------- */
@@ -320,6 +322,7 @@
     if (state.room.sub) { state.room.sub.stop(); state.room.sub = null; }
   }
   function gone() {
+    if (!state.room.code) return;        // I closed it myself: leaveRoom already moved on
     cancelPending();
     stopRoom();
     Net.rememberRoom(null);
@@ -335,7 +338,7 @@
     Net.rememberRoom(null);
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
     if (closeIt && code) { Net.close(code).catch(function () {}); }
-    show('closed');
+    show('home');          // you closed it yourself; «الغرفة اتقفلت» is for the one left behind
   }
   function scoreOf(room) {
     var x = 0, o = 0, rounds = room.rounds || {};
@@ -582,8 +585,6 @@
     });
     var change = $('#scr-wait .gamepick a');
     if (change) change.addEventListener('click', function () { show('create'); });
-    var cancel = $('#scr-wait .cancel');
-    if (cancel) cancel.addEventListener('click', function () { leaveRoom(true); });
     var x = $('#scr-wait .top .x');
     if (x) x.addEventListener('click', function () { leaveRoom(true); });
 
@@ -981,9 +982,9 @@
     });
     var other = $('#scr-memend .acts .ghost-btn');
     if (other) other.addEventListener('click', function () {
-      if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('create'); return; }
+      if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('home'); return; }
       state.room.open = false;
-      show('game');
+      show('home');
     });
     var x = $('#scr-memend .xabs');
     if (x) x.addEventListener('click', function () { leaveAsk(); });
@@ -1107,13 +1108,15 @@
       if (turn.dataset.t !== txt) { turn.dataset.t = txt; turn.innerHTML = '<i></i> ' + txt; }
     }
   }
-  function memMsg(kind) {
+  function memMsg(kind, last) {
     var box = $('#scr-mem .msg');
     if (!box) return;
     var b = $('b', box), i = $('i', box);
     if (!kind) { box.classList.remove('on'); return; }
     if (kind === 'match') {
-      b.textContent = 'براڤو متطابقين'; i.textContent = 'كمل'; i.style.display = '';
+      b.textContent = 'براڤو متطابقين';
+      i.textContent = last ? '' : 'كمل';
+      i.style.display = last ? 'none' : '';     // the last pair opens the win screen, no «كمل»
     } else {
       b.textContent = 'مش متطابقين'; i.textContent = ''; i.style.display = 'none';
     }
@@ -1151,7 +1154,7 @@
       void c.offsetWidth;
       c.classList.add(ok ? 'pulse' : 'shake');
     });
-    memMsg(ok ? 'match' : 'miss');
+    memMsg(ok ? 'match' : 'miss', ok && memCollected(m) >= MEM.pairs);
     memSound(ok ? 'match' : 'wrong');
     if (remote) return;                                       // the room's next snapshot closes them
     clearTimeout(memTimer);
