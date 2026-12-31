@@ -91,7 +91,17 @@ const room = '/rooms/' + CODE;
   check('the same round cannot be rewritten',
     await call(B.tok, 'PUT', room + '/rounds/0', { winner: 'O', line: [0, 4, 8] }), 401);
 
-  check('rematch clears a finished round', await call(A.tok, 'PATCH', room, { board: null, moves: 0 }), 200);
+  check('the round is marked finished', await call(A.tok, 'PATCH', room, { finished: true }), 200);
+
+  check('rematch clears a finished round and hands the start to the guest',
+    await call(A.tok, 'PATCH', room, { board: null, moves: 0, finished: null, start: 1 }), 200);
+
+  check('the host cannot open a round the guest started',
+    await call(A.tok, 'PATCH', room, { 'board/0': 'X', moves: 1 }), 401);
+
+  check('the guest opens the round she was given', await call(B.tok, 'PATCH', room, { 'board/0': 'O', moves: 1 }), 200);
+
+  check('the host answers with X', await call(A.tok, 'PATCH', room, { 'board/1': 'X', moves: 2 }), 200);
 
   check('host closes the room', await call(A.tok, 'DELETE', room), 200);
 

@@ -13,6 +13,8 @@
     score: [0, 0],
     match: null,
     seat: 0,            // 0 = host/X, 1 = guest/O
+    starter: 0,         // seat that opened the round on the table now
+    nextStarter: null,  // winner opens the next round; a draw hands it to the other seat
     netMoves: 0,
     roundDone: false,
     sending: false,
@@ -359,6 +361,8 @@
     m.endedAt = Date.now();
     if (!state.roundDone) {
       state.roundDone = true;
+      // next round: the winner starts; after a draw the start swaps
+      state.nextStarter = w ? (w.player === 0 ? 0 : 1) : (state.starter === 1 ? 0 : 1);
       if (w) {
         state.score[(w.player === state.seat) ? 0 : 1] += 1;   // score is seat-ordered: me first
         if (state.room.mode === 'online') {
@@ -408,6 +412,8 @@
     }
     state.score = srvScore;
     var moves = room.moves || 0;
+    var start = room.start === 1 ? 1 : 0;      // who opened this round (0 unless the room says otherwise)
+    state.starter = start;
     var cells = [];
     for (var i = 0; i < 9; i++) {
       var v = room.board && room.board[i];
@@ -426,7 +432,7 @@
     // a move still waiting for the server keeps its mark on screen: a snapshot
     // that has not seen it yet must not wipe it out
     if (state.pendingMove != null && m.cells[state.pendingMove] === null) m.cells[state.pendingMove] = state.seat;
-    m.turn = moves % 2;
+    m.turn = (moves + start) % 2;
     if (fresh) {
       cancelPending(); state.endToken = (state.endToken || 0) + 1;
       state.roundDone = false; state.optScore = false; m.startedAt = Date.now();
@@ -599,6 +605,8 @@
     state.score = [0, 0];
     state.roundDone = false;
     state.reactSeeded = false;
+    state.starter = 0;
+    state.nextStarter = null;
     startMatch();
   }
   var localG = ['m', 'm'];
@@ -636,7 +644,11 @@
     if (back) back.addEventListener('click', function () { show('home'); });
   }
   function startMatch() {
+    var first = state.nextStarter === 1 ? 1 : 0;
+    state.starter = first;
+    state.nextStarter = null;
     state.match = XO.newMatch();
+    state.match.turn = first;
     state.endToken = (state.endToken || 0) + 1;
     state.roundDone = false;
     state.optScore = false;
@@ -681,10 +693,16 @@
       var txt = localMode ? ('دور ' + (m.turn === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name))
                           : (mine ? 'دورك' : 'دور ' + state.opp.name);
       if (m.over) {                       // the round is decided: say it here too
-        txt = m.winner == null ? 'تعادل'
-            : (m.winner === state.seat ? (state.me.gender === 'f' ? 'كسبت' : 'كسب')
-               : (localMode ? (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name)
-                            : (state.opp.name || 'اللاعب التاني')) + ' كسب');
+        if (m.winner == null) {
+          txt = 'تعادل';
+        } else if (!localMode && m.winner === state.seat) {
+          txt = state.me.gender === 'f' ? 'كسبتي' : 'كسبت';
+        } else {                          // a name on the table: it takes the winner's gender
+          var wName = localMode ? (m.winner === 0 ? (state.me.name || 'اللاعب الأول') : state.opp.name)
+                                : (state.opp.name || 'اللاعب التاني');
+          var wGen = localMode ? (m.winner === 0 ? state.me.gender : state.opp.gender) : state.opp.gender;
+          txt = wName + (wGen === 'f' ? ' كسبت' : ' كسب');
+        }
       }
       if (turn.dataset.t !== txt) { turn.dataset.t = txt; turn.innerHTML = '<i></i> ' + txt; }
     }
@@ -831,7 +849,7 @@
     } else {
       var fem = state.opp.gender === 'f';
       var mineF = state.me.gender === 'f';
-      win.textContent = won ? (mineF ? 'كسبت' : 'كسب')
+      win.textContent = won ? (mineF ? 'كسبتي' : 'كسبت')
                             : (state.opp.name || 'اللاعب التاني') + (fem ? ' كسبت' : ' كسب');
     }
     var nums = $$('#scr-end .score .num');
@@ -857,7 +875,9 @@
       if (state.room.mode === 'online') {
         if (again.dataset.busy) return;
         again.dataset.busy = '1';
-        Net.rematch(state.room.code).then(function () {
+        var mm = state.match;
+        var nextStart = (mm && mm.winner != null) ? (mm.winner === 0 ? 0 : 1) : (state.starter === 1 ? 0 : 1);
+        Net.rematch(state.room.code, nextStart).then(function () {
           delete again.dataset.busy;
         }, function (e) {
           delete again.dataset.busy;

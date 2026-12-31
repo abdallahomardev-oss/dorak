@@ -110,10 +110,16 @@ var Net = (function () {
     return api('PATCH', '/rooms/' + code, { finished: true })
       .catch(function (e) { if (e && !e.denied) throw e; });
   }
-  function rematch(code) {
-    return api('PATCH', '/rooms/' + code, { board: null, moves: 0, finished: null }).catch(function (e) {
+  function rematch(code, start) {
+    // `start` is the seat that opens the next round (the winner, or the other
+    // seat after a draw); rules that do not know it yet still get the reset
+    var s = start === 1 ? 1 : 0;
+    return api('PATCH', '/rooms/' + code, { board: null, moves: 0, finished: null, start: s }).catch(function (e) {
       if (!e || !e.denied) throw e;
-      return api('PATCH', '/rooms/' + code, { board: null, moves: 0 });
+      return api('PATCH', '/rooms/' + code, { board: null, moves: 0, start: s }).catch(function (e2) {
+        if (!e2 || !e2.denied) throw e2;
+        return api('PATCH', '/rooms/' + code, { board: null, moves: 0 });
+      });
     });
   }
   /* a reaction is one small node the room watches; the id only has to differ
