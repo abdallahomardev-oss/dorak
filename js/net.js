@@ -80,12 +80,15 @@ var Net = (function () {
   var TS = { '.sv': 'timestamp' };
 
   /* ---------- rooms ---------- */
-  function create(code, me) {
-    return api('PUT', '/rooms/' + code, {
+  function create(code, me, game) {
+    var room = {
       createdAt: TS,
       host: { uid: s.uid, name: me.name, gender: me.gender },
       moves: 0
-    });
+    };
+    // a room with no game is an XO room: only the pairs rooms need the field
+    if (game === 'mem') room.game = 'mem';
+    return api('PUT', '/rooms/' + code, room);
   }
   function join(code, me) {
     return api('PUT', '/rooms/' + code + '/guest', { uid: s.uid, name: me.name, gender: me.gender });
@@ -122,6 +125,8 @@ var Net = (function () {
       });
     });
   }
+  /* matching pairs: the whole round state in one write, so it lands or it does not */
+  function memSet(code, node) { return api('PUT', '/rooms/' + code + '/mem', node); }
   /* a reaction is one small node the room watches; the id only has to differ
      between two reactions so both sides can tell a new one from the last one */
   function react(code, by, text, ph, id) {
@@ -197,7 +202,7 @@ var Net = (function () {
 
   return {
     auth: auth, uid: function () { return s && s.uid; },
-    create: create, join: join, get: get, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
+    create: create, join: join, get: get, memSet: memSet, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
     rememberRoom: rememberRoom, lastRoom: lastRoom
   };

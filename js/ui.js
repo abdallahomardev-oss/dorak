@@ -9,10 +9,12 @@
     me: { name: '', gender: null },
     opp: { name: '', gender: null },
     room: { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null },
-    game: 'xo',
+    game: null,          // chosen on the create / local screens; never defaulted
     score: [0, 0],
     match: null,
     seat: 0,            // 0 = host/X, 1 = guest/O
+    mem: null,          // matching pairs round: deck, open cards, collected pairs, turn
+    memDone: false,
     starter: 0,         // seat that opened the round on the table now
     nextStarter: null,  // winner opens the next round; a draw hands it to the other seat
     netMoves: 0,
@@ -30,8 +32,8 @@
      The five other games stay in the markup. Flip a flag to bring one back:
      no markup or CSS change is needed. HOME_GAMES shows the games block on
      the home screen again. */
-  var GAMES = { xo: true, four: false, rps: false, truth: false, ships: false, memory: false };
-  var HOME_GAMES = false;
+  var GAMES = { xo: true, four: false, rps: false, truth: false, ships: false, mem: true };
+  var HOME_GAMES = true;
   /* same-device play needs no reactions: hide the bar, keep the markup */
   var LOCAL_REACTIONS = false;
   function applyGames() {
@@ -50,6 +52,15 @@
     if (id === 'create') { syncCreate(); setTimeout(function () { var i = $('#scr-create input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'join') { syncJoin(); setTimeout(function () { var i = $('#scr-join input.nmin'); if (i) i.focus(); }, 60); }
     if (id === 'wait') { syncWait(); }
+    if (id === 'game') { syncGame(); }
+    if (id === 'mem') {
+      memBuild(); wireReact($('#scr-mem .rrow'));
+      var memBar = $('#scr-mem .rrow');
+      var memLocal = state.room.mode === 'local';
+      if (memBar) memBar.hidden = memLocal;
+      $('#scr-mem').classList.toggle('no-react', memLocal);
+      memRender();
+    }
     if (id === 'play') {
       bubTopCache = null; boardKey = '';
       var localMode = state.room.mode === 'local';
@@ -121,12 +132,11 @@
     var go = $('#scr-home .codego');
     if (go) go.addEventListener('click', function () { if (typed.length === 4) joinWithCode(typed); });
     var create = $('#scr-home .primary');
-    if (create) create.addEventListener('click', function () { state.room.mode = 'online'; show('game'); });
+    if (create) create.addEventListener('click', function () { state.room.mode = 'online'; state.game = null; show('create'); });
     var local = $('#home-local');
-    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; show('local'); });
-    $$('#scr-home .grid .tile').forEach(function (t, i) {
-      if (i === 0) { t.addEventListener('click', function () { state.room.mode = 'online'; show('game'); }); }
-
+    if (local) local.addEventListener('click', function () { state.room.mode = 'local'; if (!state.game) state.game = 'xo'; show('local'); });
+    $$('#home-games .gcard').forEach(function (t) {
+      t.addEventListener('click', function () { state.game = t.dataset.game; state.room.mode = 'online'; show('game'); });
     });
     renderCodeBoxes();
   }
@@ -165,13 +175,23 @@
   }
 
   /* ---------- game info ---------- */
+  function syncGame() {
+    var info = GAMEINFO[state.game || 'xo'];
+    var hero = $('#ghero'); if (hero) hero.innerHTML = info.hero;
+    var t = $('#gtitle'); if (t) t.innerHTML = info.title;
+    var sub = $('#gsub'); if (sub) sub.textContent = info.sub;
+    var meta = $('#gmeta');
+    if (meta) meta.innerHTML = '<span><i></i> ' + info.meta[0] + '</span><span class="b"><i></i> ' + info.meta[1] + '</span>';
+  }
   function wireGame() {
     var g = $('#scr-game');
     var go = $('#scr-game .primary');
     if (go) go.addEventListener('click', function () {
-      if (state.room.mode === 'local') { show('local'); return; }   // XO picked: names first
+      if (state.room.mode === 'local') { show('local'); return; }   // same device: names first
       show('create');
     });
+    var same = $('#game-local');
+    if (same) same.addEventListener('click', function () { state.room.mode = 'local'; show('local'); });
     var back = $('#scr-game .ghost-btn, #scr-game .back, #scr-game .x');
     if (back) back.addEventListener('click', function () { show('home'); });
   }
@@ -181,8 +201,9 @@
     var name = $('#scr-create input.nmin');
     if (name) name.value = state.me.name || '';
     $$('#scr-create .gopt').forEach(function (p) { p.classList.toggle('on', p.dataset.g === state.me.gender); });
+    $$('#scr-create .list .row').forEach(function (r) { r.classList.toggle('on', r.dataset.game === state.game); });
     var btn = $('#scr-create .bottom .primary');
-    if (btn) btn.classList.toggle('off', !(state.me.name && state.me.gender));
+    if (btn) btn.classList.toggle('off', !(state.me.name && state.me.gender && state.game));
   }
   function wireCreate() {
     var name = $('#scr-create input.nmin');
@@ -191,16 +212,18 @@
       p.dataset.g = p.textContent.trim() === 'بنت' ? 'f' : 'm';
       p.addEventListener('click', function () { state.me.gender = p.dataset.g; syncCreate(); });
     });
-    var rows = $$('#scr-create .list .row');
-    rows.forEach(function (r, i) {
-      if (i === 0) r.addEventListener('click', function () { state.game = 'xo'; });
-
+    $$('#scr-create .list .row').forEach(function (r) {
+      r.addEventListener('click', function () {
+        if (r.hidden) return;
+        state.game = r.dataset.game;
+        syncCreate();
+      });
     });
     var back = $('#scr-create .top .back');
     if (back) back.addEventListener('click', function () { show('home'); });
     var btn = $('#scr-create .bottom .primary');
     if (btn) btn.addEventListener('click', function () {
-      if (!(state.me.name && state.me.gender)) return;
+      if (!(state.me.name && state.me.gender && state.game)) return;
       if (btn.dataset.busy) return;
       btn.dataset.busy = '1';
       createRoom().then(function () { delete btn.dataset.busy; },
@@ -239,7 +262,7 @@
       return new Promise(function (resolve, reject) {
         var tries = 0;
         (function attempt() {
-          Net.create(code, state.me).then(function () {
+          Net.create(code, state.me, state.game).then(function () {
             setTimeout(function () { openRoom(); }, 0);   // listen after the screen is drawn
             resolve();
           }).catch(function (e) {
@@ -404,6 +427,7 @@
       return;
     }
     state.opp = { name: theirs.name || '', gender: theirs.gender || null };
+    if (room.game === 'mem') { applyMemRoom(room); return; }
     var srvScore = scoreOf(room);
     if (state.optScore) {
       // the round we just won may not be on the server yet: do not drop it
@@ -526,9 +550,27 @@
   }
 
   /* ---------- waiting ---------- */
+  var XO_MINI = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>';
+  var MEM_MINI = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.3" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.2"/></svg>';
   function syncWait() {
     var code = $('#scr-wait .code');
     if (code) code.textContent = state.room.code || '----';
+    var g = state.game === 'mem' ? 'mem' : 'xo';
+    var h = $('#wrules-h');
+    if (h) h.innerHTML = 'قواعد ' + (g === 'mem' ? 'الصور المتطابقة' : '<span class="xo">XO</span>');
+    var list = $('#wrules');
+    if (list) {
+      var items = g === 'mem'
+        ? ['٢٤ كارت مقلوب', 'كل دور تفتح كارتين', 'اتطابقوا؟ بتاخدهم وبتكمل. مش متطابقين؟ بيقفلوا والدور يروح لصاحبك', 'انت اللي تبدأ. اللي معاه أكتر أزواج يكسب']
+        : ['اللي يجمع ٣ في صف، أفقي أو عمودي أو مايل، يكسب', 'انت اللي تبدأ', 'مفيش وقت، خد راحتك'];
+      var nums = ['١', '٢', '٣', '٤'], html = '';
+      for (var i = 0; i < items.length; i++) html += '<div class="li"><b>' + nums[i] + '</b> ' + items[i] + '</div>';
+      list.innerHTML = html;
+    }
+    var ic = $('#wgame-ic');
+    if (ic) ic.innerHTML = g === 'mem' ? MEM_MINI : XO_MINI;
+    var nm = $('#wgame-n');
+    if (nm) nm.innerHTML = g === 'mem' ? 'الصور المتطابقة' : '<span class="xo">XO</span>';
   }
   function wireWait() {
     var copy = $('#scr-wait .share .p');
@@ -609,7 +651,17 @@
     state.nextStarter = null;
     startMatch();
   }
-  var localG = ['m', 'm'];
+  var localG = [null, null];
+  function startLocalMem(first, second, g1, g2) {
+    state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    state.seat = 0;
+    state.me = { name: first || 'اللاعب الأول', gender: g1 || 'm' };
+    state.opp = { name: second || 'اللاعب التاني', gender: g2 || 'm' };
+    localNames = [first || '', second || ''];
+    localG = [g1 || 'm', g2 || 'm'];
+    state.memDealing = false;
+    memStart(0);
+  }
   var localNames = ['', ''];
   function paintLocalG() {
     ['g1', 'g2'].forEach(function (cls, i) {
@@ -617,6 +669,14 @@
         p.classList.toggle('on', p.dataset.g === localG[i]);
       });
     });
+    var title = $('#ltitle');
+    if (title) title.textContent = state.game ? gameName(state.game) : 'لعبة اتنين';
+    var go = $('#local-go');
+    if (go) {
+      var ok = localG[0] && localG[1] &&
+               ($('#scr-local .nm1') || {}).value && ($('#scr-local .nm2') || {}).value;
+      go.classList.toggle('off', !ok);
+    }
   }
   function syncLocalForm() {
     var n1 = $('#scr-local .nm1'), n2 = $('#scr-local .nm2');
@@ -631,9 +691,13 @@
         p.addEventListener('click', function () { localG[pair[1]] = p.dataset.g; paintLocalG(); });
       });
     });
+    [n1, n2].forEach(function (el) { if (el) el.addEventListener('input', paintLocalG); });
     paintLocalG();
     function start() {
-      startLocal((n1 && n1.value || '').trim(), (n2 && n2.value || '').trim(), localG[0], localG[1]);
+      var a = (n1 && n1.value || '').trim(), b = (n2 && n2.value || '').trim();
+      if (!(a && b && localG[0] && localG[1])) return;
+      if (state.game === 'mem') startLocalMem(a, b, localG[0], localG[1]);
+      else startLocal(a, b, localG[0], localG[1]);
     }
     if (go) go.addEventListener('click', start);
     [n1, n2].forEach(function (el) {
@@ -729,15 +793,20 @@
       else if (res.type === 'draw') settleEnd(null);
     });
     var x = $('#scr-play .xbtn');
-    if (x) x.addEventListener('click', function () {
-      if (state.room.mode === 'online') { leaveRoom(true); return; }
-      state.room.open = false;
-      show('home');
-    });
+    if (x) x.addEventListener('click', function () { leaveAsk(); });
 
     // reaction row: reuse the approved markup, wire it up
-    var row = $('#scr-play .rrow');
-    if (row) {
+    wireReact($('#scr-play .rrow'));
+    var scr = $('#scr-play .screen');
+    if (scr && !$('#scr-play .bub')) {
+      var bub = document.createElement('div'); bub.className = 'bub'; bub.id = 'bub';
+      scr.appendChild(bub);
+    }
+  }
+  function wireReact(row) {
+    if (!row || row.dataset.wired === '1') return;
+    row.dataset.wired = '1';
+    {
       var EMS = ['\ud83d\udc4f','\ud83d\ude02','\ud83d\ude2d','\ud83d\udd25','\ud83e\udd14','\ud83e\udd73','\ud83d\ude0e','\ud83e\udd21'];
       var rbs = $$('.rb', row);
       EMS.forEach(function (em, i) {
@@ -749,11 +818,6 @@
       if (rps[0]) { rps[0].textContent = phrase(); rps[0].addEventListener('click', function () { sendReact(rps[0].textContent, true); }); }
       if (rps[1]) { rps[1].textContent = '\u062d\u0638\u0643 \u062d\u0644\u0648'; rps[1].addEventListener('click', function () { sendReact('\u062d\u0638\u0643 \u062d\u0644\u0648', true); }); }
     }
-    var scr = $('#scr-play .screen');
-    if (scr && !$('#scr-play .bub')) {
-      var bub = document.createElement('div'); bub.className = 'bub'; bub.id = 'bub';
-      scr.appendChild(bub);
-    }
   }
   function phrase() {
     var g = state.opp.gender;
@@ -761,17 +825,21 @@
   }
   /* the phrase follows the opponent, whose gender arrives with the room */
   function syncPhrase() {
-    var rps = $$('#scr-play .rrow .rp');
-    if (!rps[0]) return;
-    var t = phrase();
-    if (rps[0].textContent !== t) rps[0].textContent = t;
+    ['#scr-play', '#scr-mem'].forEach(function (root) {
+      var rps = $$(root + ' .rrow .rp');
+      if (!rps[0]) return;
+      var t = phrase();
+      if (rps[0].textContent !== t) rps[0].textContent = t;
+    });
   }
   var bubbleTimer = null, fadeTimer = null;
   var lastReact = null;
   var bubTopCache = null;
+  function activeRoot() { return state.screen === 'mem' ? '#scr-mem' : '#scr-play'; }
   function bubbleTop() {
     if (bubTopCache !== null) return bubTopCache;      // measured once per screen size
-    var scr = $('#scr-play .screen'), board = $('#scr-play .board'), turn = $('#scr-play .turnwrap');
+    var r = activeRoot();
+    var scr = $(r + ' .screen'), board = $(r + ' .board'), turn = $(r + ' .turnwrap');
     if (!scr || !board || !turn) return null;
     var sr = scr.getBoundingClientRect(), br = board.getBoundingClientRect(), tr = turn.getBoundingClientRect();
     var gapTop = tr.bottom - sr.top, gapBottom = br.top - sr.top;
@@ -787,7 +855,7 @@
     lastReact = id;                               // so the snapshot does not replay it
     Net.react(state.room.code, state.seat === 0 ? 'X' : 'O', text, isPhrase, id)
       .catch(function () {                        // offline: say so instead of hanging
-        var b = $('#scr-play .bub');
+        var b = $(activeRoot() + ' .bub');
         if (b) { clearTimeout(bubbleTimer); clearTimeout(fadeTimer); b.className = 'bub'; }
         playNote('التفاعل مش وصل');
       });
@@ -808,7 +876,7 @@
     noteTimer = setTimeout(function () { n.classList.remove('on'); }, 2200);
   }
   function bubble(text, isPhrase) {
-    var b = $('#scr-play .bub'); if (!b) return;
+    var b = $(activeRoot() + ' .bub'); if (!b) return;
     // one span holding the whole line: the words can never be spread apart
     b.textContent = '';
     var tx = document.createElement('span');
@@ -895,17 +963,320 @@
       show('game');           // pick a game first, then the names screen
     });
     var x = $('#scr-end .xabs');
-    if (x) x.addEventListener('click', function () {
-      if (state.room.mode === 'online') { leaveRoom(true); return; }
-      state.room.open = false;
-      show('home');
+    if (x) x.addEventListener('click', function () { leaveAsk(); });
+  }
+
+  /* ---------- matching pairs: screens ---------- */
+  function wireMem() {
+    var x = $('#scr-mem .xbtn');
+    if (x) x.addEventListener('click', function () { leaveAsk(); });
+  }
+  function wireMemEnd() {
+    var again = $('#scr-memend .acts .primary');
+    if (again) again.addEventListener('click', function () {
+      if (again.dataset.busy) return;
+      again.dataset.busy = '1';
+      memRematch();
+      setTimeout(function () { delete again.dataset.busy; }, 900);
     });
+    var other = $('#scr-memend .acts .ghost-btn');
+    if (other) other.addEventListener('click', function () {
+      if (state.room.mode === 'online') { stopRoom(); Net.rememberRoom(null); show('create'); return; }
+      state.room.open = false;
+      show('game');
+    });
+    var x = $('#scr-memend .xabs');
+    if (x) x.addEventListener('click', function () { leaveAsk(); });
   }
 
   /* ---------- closed ---------- */
   function wireClosed() {
     var b = $('#scr-closed .primary, #scr-closed .ghost-btn');
     if (b) b.addEventListener('click', function () { show('home'); });
+  }
+
+
+  /* ---------- matching pairs ---------- */
+  var MEM_REVEAL = 900;
+  var memTimer = null, memAnimated = '', memAudio = {};
+  var GAMEINFO = {
+    xo: {
+      title: '<span class="xo">XO</span>',
+      sub: 'الطاولة ٣ في ٣. كل واحد بيحط علامته، واحد إكس والتاني أو، بالتبادل. اللي يجمع ٣ في صف أفقي أو عمودي أو مايل الأول يكسب.',
+      hero: '<svg viewBox="0 0 28 28" fill="none" stroke-linecap="round"><path d="M4 6l8 8M12 6l-8 8" stroke="#57487F" stroke-width="3"/><circle cx="19.5" cy="19.5" r="5" stroke="#1B2430" stroke-width="2.6"/></svg>',
+      meta: ['لاعبين اتنين', 'الجولة دقيقتين']
+    },
+    mem: {
+      title: 'الصور المتطابقة',
+      sub: '٢٤ كارت مقلوب. كل دور تفتح كارتين: لو اتطابقوا بتاخدهم وبتكمل، ولو لأ بيقفلوا والدور يروح لصاحبك. اللي يجمع أكثر أزواج يكسب.',
+      hero: '<svg viewBox="0 0 28 28" fill="none" stroke="#1B2430" stroke-width="2.1" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="18" rx="2.5"/><rect x="10" y="3" width="13" height="18" rx="2.5" fill="#FBFCFC"/><path d="M16.5 8.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#57487F" stroke="#57487F" stroke-width="1.1"/></svg>',
+      meta: ['لاعبين اتنين', '١٢ زوج']
+    }
+  };
+  function gameName(g) { return g === 'mem' ? 'الصور المتطابقة' : 'XO'; }
+
+  function memSound(kind) {
+    try {
+      var a = memAudio[kind];
+      if (!a) { a = memAudio[kind] = new Audio('assets/sounds/' + kind + '.mp3'); a.preload = 'auto'; }
+      a.currentTime = 0;
+      var pr = a.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    } catch (e) {}
+  }
+  function memScores() {
+    var m = state.mem, s = [0, 0];
+    if (!m) return s;
+    Object.keys(m.got).forEach(function (k) { var w = m.got[k]; if (w === 0 || w === 1) s[w]++; });
+    return s;
+  }
+  function memBuild() {
+    var b = $('#scr-mem .board');
+    if (!b || b.dataset.built === '1') return;
+    b.dataset.built = '1';
+    var html = '';
+    for (var i = 0; i < 24; i++) html += '<div class="card" data-i="' + i + '"><span class="q">؟</span><span class="slot"></span></div>';
+    b.innerHTML = html;
+    b.addEventListener('click', function (e) {
+      var c = e.target && e.target.closest ? e.target.closest('.card') : null;
+      if (!c) return;
+      memTap(+c.dataset.i);
+    });
+  }
+  function memRender() {
+    var m = state.mem;
+    if (!m) return;
+    var cards = $$('#scr-mem .board .card');
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i], pair = m.deck[i];
+      var pv = m.preview;
+      var matched = m.got[pair] !== undefined || !!(pv && (i === pv[0] || i === pv[1]));
+      var isOpen = m.open.indexOf(i) >= 0 && !matched;
+      var slot = $('.slot', c);
+      var want = (isOpen || matched) ? pair : 0;
+      if (slot.dataset.p !== String(want)) {
+        slot.dataset.p = String(want);
+        slot.innerHTML = want ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + MEM.icons[want] + '</svg>' : '';
+      }
+      c.classList.toggle('open', isOpen && !matched);
+      c.classList.toggle('matched', matched);
+    }
+    var localMode = state.room.mode === 'local';
+    var sc = memScores();
+    var mine = sc[state.seat] || 0, theirs = sc[1 - state.seat] || 0;
+    var pls = $$('#scr-mem .pbar .pl');
+    if (pls[0]) {
+      setText($('.nm', pls[0]), localMode ? (state.me.name || 'اللاعب الأول') : 'انت');
+      setText($('.av', pls[0]), initial(state.me.name));
+      setText($('.sc', pls[0]), mine);
+      pls[0].classList.toggle('on', m.turn === state.seat);
+    }
+    if (pls[1]) {
+      setText($('.nm', pls[1]), state.opp.name || (localMode ? 'اللاعب التاني' : ''));
+      setText($('.av', pls[1]), initial(state.opp.name));
+      setText($('.sc', pls[1]), theirs);
+      pls[1].classList.toggle('on', m.turn !== state.seat);
+    }
+    var turn = $('#scr-mem .turn');
+    if (turn) {
+      var txt;
+      if (localMode) txt = 'دور ' + (m.turn === 0 ? (state.me.name || 'اللاعب الأول') : (state.opp.name || 'اللاعب التاني'));
+      else if (m.turn === state.seat) txt = m.justMatched ? 'دورك تاني' : 'دورك';
+      else txt = 'دور ' + (state.opp.name || 'اللاعب التاني');
+      if (turn.dataset.t !== txt) { turn.dataset.t = txt; turn.innerHTML = '<i></i> ' + txt; }
+    }
+  }
+  function memMsg(kind) {
+    var box = $('#scr-mem .msg');
+    if (!box) return;
+    var b = $('b', box), i = $('i', box);
+    if (!kind) { box.classList.remove('on'); return; }
+    if (kind === 'match') {
+      b.textContent = 'براڤو متطابقين'; i.textContent = 'كمل'; i.style.display = '';
+    } else {
+      b.textContent = 'مش متطابقين'; i.textContent = ''; i.style.display = 'none';
+    }
+    box.classList.add('on');
+  }
+  function memTap(i) {
+    var m = state.mem;
+    if (!m || m.done || m.busy || state.memDone) return;
+    if (state.room.mode !== 'local' && m.turn !== state.seat) return;   // online: only on your turn
+    if (m.open.indexOf(i) >= 0) return;                       // already face up
+    if (m.got[m.deck[i]] !== undefined) return;               // already collected
+    if (m.open.length >= 2) return;
+    m.open.push(i);
+    m.justMatched = false;
+    memRender();
+    if (state.room.mode === 'online') memPush();
+    if (m.open.length === 2) memReveal(false);
+  }
+  function memReveal(remote) {
+    var m = state.mem;
+    if (!m || m.open.length < 2) return;
+    var a = m.open[0], b = m.open[1];
+    var ok = m.deck[a] === m.deck[b];
+    m.busy = true;
+    m.preview = ok ? [a, b] : null;      // a pair turns dark as it lands, not after
+    /* the score lands with the pair, same moment as the pulse, not after «كمل» */
+    if (ok && m.got[m.deck[a]] === undefined) m.got[m.deck[a]] = m.turn;
+    memAnimated = a + ',' + b;
+    memRender();
+    var cards = $$('#scr-mem .board .card');
+    [a, b].forEach(function (i) {
+      var c = cards[i];
+      if (!c) return;
+      c.classList.remove('pulse', 'shake');
+      void c.offsetWidth;
+      c.classList.add(ok ? 'pulse' : 'shake');
+    });
+    memMsg(ok ? 'match' : 'miss');
+    memSound(ok ? 'match' : 'wrong');
+    if (remote) return;                                       // the room's next snapshot closes them
+    clearTimeout(memTimer);
+    memTimer = setTimeout(function () { memResolve(ok, a, b); }, MEM_REVEAL);
+  }
+  function memResolve(ok, a, b) {
+    var m = state.mem;
+    if (!m) return;
+    var pair = m.deck[a];
+    m.open = [];
+    m.busy = false;
+    m.preview = null;
+    if (ok) { m.got[pair] = m.turn; m.justMatched = true; }
+    else { m.turn = 1 - m.turn; m.justMatched = false; }
+    m.seq = (m.seq || 0) + 1;
+    memRender();
+    memMsg(null);
+    if (state.room.mode === 'online') memPush();
+    if (Object.keys(m.got).length >= MEM.pairs) setTimeout(memFinish, 520);
+  }
+  function memStart(starter) {
+    state.memStarter = starter === 1 ? 1 : 0;
+    state.mem = { deck: MEM.deck(), open: [], got: {}, turn: state.memStarter, seq: 0, busy: false, justMatched: false };
+    state.memDone = false;
+    state.memRevealing = false;
+    memAnimated = '';
+    clearTimeout(memTimer);
+    memMsg(null);
+    if (state.room.mode === 'online') memPush();
+    show('mem');
+  }
+  function memPush() {
+    var m = state.mem;
+    if (!m || !state.room.code) return;
+    var got = {};
+    Object.keys(m.got).forEach(function (k) { got[k] = m.got[k] === 0 ? 'X' : 'O'; });
+    Net.memSet(state.room.code, {
+      deck: m.deck.join(','),
+      open: m.open.join(','),
+      turn: m.turn === 0 ? 'X' : 'O',
+      seq: m.seq || 0,
+      got: got
+    }).catch(function () {});
+  }
+  function memFinish() {
+    if (state.memDone) return;
+    state.memDone = true;
+    memShowEnd();
+  }
+  function memShowEnd() {
+    var m = state.mem;
+    if (!m) return;
+    var sc = memScores();
+    var localMode = state.room.mode === 'local';
+    var mine = sc[state.seat] || 0, theirs = sc[1 - state.seat] || 0;
+    var myName = localMode ? (state.me.name || 'اللاعب الأول') : '';
+    var opName = state.opp.name || 'اللاعب التاني';
+    var win = $('#scr-memend .win');
+    if (mine === theirs) win.textContent = 'تعادل';
+    else if (localMode) {
+      var won = mine > theirs ? 0 : 1;
+      var nm = won === 0 ? myName : opName;
+      var g = won === 0 ? state.me.gender : state.opp.gender;
+      win.textContent = nm + (g === 'f' ? ' كسبت' : ' كسب');
+    } else if (mine > theirs) {
+      win.textContent = state.me.gender === 'f' ? 'كسبتي' : 'كسبت';
+    } else {
+      win.textContent = opName + (state.opp.gender === 'f' ? ' كسبت' : ' كسب');
+    }
+    var nums = $$('#scr-memend .num');
+    if (nums[0]) nums[0].textContent = mine;
+    if (nums[1]) nums[1].textContent = theirs;
+    var ns = $$('#scr-memend .s .n');
+    if (ns[0]) ns[0].textContent = localMode ? myName : 'أنت';
+    if (ns[1]) ns[1].textContent = opName;
+    var avs = $$('#scr-memend .s .av');
+    if (avs[0]) avs[0].textContent = initial(state.me.name);
+    if (avs[1]) avs[1].textContent = initial(state.opp.name);
+    var pairs = $('#scr-memend .pairs');
+    if (pairs && pairs.dataset.built !== '1') {
+      pairs.dataset.built = '1';
+      var html = '';
+      for (var i = 1; i <= MEM.pairs; i++) {
+        html += '<div class="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + MEM.icons[i] + '</svg></div>';
+      }
+      pairs.innerHTML = html;
+    }
+    show('memend');
+  }
+  function memRematch() {
+    var sc = memScores();
+    var next = sc[0] === sc[1] ? 1 - (state.memStarter || 0) : (sc[0] > sc[1] ? 0 : 1);
+    memStart(next);
+  }
+  function applyMemRoom(room) {
+    var mm = room.mem;
+    if (!mm || !mm.deck) {
+      if (state.seat === 0 && !state.memDealing) { state.memDealing = true; memStart(0); }
+      else if (state.screen !== 'wait') { show('wait'); }
+      return;
+    }
+    var deck = String(mm.deck).split(',').map(Number);
+    var open = mm.open ? String(mm.open).split(',').filter(function (x) { return x !== ''; }).map(Number) : [];
+    var got = {};
+    if (mm.got) Object.keys(mm.got).forEach(function (k) { got[+k] = mm.got[k] === 'X' ? 0 : 1; });
+    var turn = mm.turn === 'O' ? 1 : 0;
+    var seq = mm.seq || 0;
+    var prev = state.mem;
+    var again = !!(prev && prev.justMatched && turn === state.seat && prev.turn === state.seat);
+    state.mem = { deck: deck, open: open, got: got, turn: turn, seq: seq, busy: false, justMatched: again };
+    var fresh = seq === 0;
+    if (fresh) { state.memDone = false; memAnimated = ''; state.memRevealing = false; }
+    if (fresh || (state.screen !== 'mem' && state.screen !== 'memend')) show('mem');
+    if (open.length === 2) {
+      var key = open[0] + ',' + open[1];
+      if (memAnimated !== key) { state.memRevealing = true; memRender(); memReveal(true); }
+      else memRender();
+    } else {
+      if (open.length === 0) { memAnimated = ''; state.memRevealing = false; memMsg(null); }
+      memRender();
+    }
+    if (Object.keys(got).length >= MEM.pairs && !state.memDone) memFinish();
+  }
+
+  /* ---------- asking before leaving ---------- */
+  var confirmCb = null;
+  function askConfirm(q, cb) {
+    var el = $('#confirm');
+    if (!el) { if (cb) cb(); return; }
+    $('#confirm .q').textContent = q;
+    confirmCb = cb;
+    el.hidden = false;
+  }
+  function closeConfirm() { var el = $('#confirm'); if (el) el.hidden = true; confirmCb = null; }
+  function wireConfirm() {
+    var yes = $('#confirm .yes'), no = $('#confirm .no'), box = $('#confirm');
+    if (yes) yes.addEventListener('click', function () { var cb = confirmCb; closeConfirm(); if (cb) cb(); });
+    if (no) no.addEventListener('click', closeConfirm);
+    if (box) box.addEventListener('click', function (e) { if (e.target === box) closeConfirm(); });
+  }
+  function leaveAsk() {
+    if (state.room.mode === 'online') {
+      askConfirm('متأكد إنك عايز تقفل الغرفة؟', function () { leaveRoom(true); });
+    } else {
+      askConfirm('متأكد إنك عايز تخرج؟', function () { state.room.open = false; show('home'); });
+    }
   }
 
   /* ---------- boot ---------- */
@@ -930,6 +1301,7 @@
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
     wireHome(); wireGame(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed();
+    wireMem(); wireMemEnd(); wireConfirm();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {
       var want = (q.get('room') || '').toUpperCase();

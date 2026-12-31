@@ -5,7 +5,7 @@
 @font-face{font-family:"IBM Plex Sans";src:url("../assets/fonts/IBMPlexSans.woff2") format("woff2"),url("../assets/fonts/IBMPlexSans.ttf") format("truetype");font-weight:100 700;font-display:block}
 :root{
   --ink:#1B2430;
-  --table:#D9E0E2;
+  --table:#C0CBCE;
   --cream:#FBFCFC;
   --coral:#57487F;
   --mint:#3E7F79;

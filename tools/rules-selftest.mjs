@@ -105,6 +105,60 @@ const room = '/rooms/' + CODE;
 
   check('host closes the room', await call(A.tok, 'DELETE', room), 200);
 
+  /* ---------- matching pairs ---------- */
+  const MCODE = 'M' + Math.random().toString(36).slice(2, 5).toUpperCase();
+  const mroom = '/rooms/' + MCODE;
+  const deck = '1,2,3,4,5,6,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12';
+
+  check('a pairs room is created', await call(A.tok, 'PUT', mroom, {
+    createdAt: { '.sv': 'timestamp' },
+    host: { uid: A.uid, name: 'A', gender: 'm' },
+    game: 'mem',
+    moves: 0
+  }), 200);
+
+  check('the guest joins the pairs room', await call(B.tok, 'PUT', mroom + '/guest', { uid: B.uid, name: 'B', gender: 'f' }), 200);
+
+  check('an unknown game is refused', await call(A.tok, 'PUT', mroom + '/game', 'chess'), 401);
+
+  check('the host deals the cards', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '', turn: 'X', seq: 0
+  }), 200);
+
+  check('the guest cannot move out of turn', await call(B.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '3', turn: 'X', seq: 1
+  }), 401);
+
+  check('the host flips a card', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '3', turn: 'X', seq: 1
+  }), 200);
+
+  check('the host takes a pair and keeps the turn', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '', turn: 'X', seq: 2, got: { '4': 'X' }
+  }), 200);
+
+  check('the deck cannot change mid-round', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: '12,11,10,9,8,7,6,5,4,3,2,1,12,11,10,9,8,7,6,5,4,3,2,1', open: '', turn: 'X', seq: 3
+  }), 401);
+
+  check('a pair outside 1-12 is refused', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '', turn: 'X', seq: 3, got: { '13': 'X' }
+  }), 401);
+
+  check('the guest takes over on a miss', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '', turn: 'O', seq: 3
+  }), 200);
+
+  check('the guest can move now', await call(B.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '9', turn: 'O', seq: 4
+  }), 200);
+
+  check('a full board cannot be re-dealt mid-round', await call(A.tok, 'PUT', mroom + '/mem', {
+    deck: deck, open: '', turn: 'O', seq: 0
+  }), 401);
+
+  check('the host closes the pairs room', await call(A.tok, 'DELETE', mroom), 200);
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('error:', e.message); process.exit(2); });

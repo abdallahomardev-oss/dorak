@@ -41,6 +41,30 @@
           ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)",
           ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val()) && newData.parent().child('moves').val() === 0"
         },
+        "game": {
+          ".validate": "newData.val() === 'xo' || newData.val() === 'mem'"
+        },
+        "mem": {
+          ".write": "auth != null && (auth.uid === data.parent().child('host/uid').val() || auth.uid === data.parent().child('guest/uid').val()) && data.parent().child('guest/uid').val() != null && ( data.val() === null || (newData.child('seq').val() === 0 && data.child('got').numChildren() === 12) || (data.child('turn').val() === 'X' && auth.uid === data.parent().child('host/uid').val()) || (data.child('turn').val() === 'O' && auth.uid === data.parent().child('guest/uid').val()) ) && ( data.val() === null || newData.child('seq').val() === 0 || newData.child('deck').val() === data.child('deck').val() )",
+          ".validate": "newData.hasChildren(['deck','open','turn','seq'])",
+          "deck": {
+            ".validate": "newData.isString() && newData.val().matches(/^([1-9]|1[0-2])(,([1-9]|1[0-2])){23}$/)"
+          },
+          "open": {
+            ".validate": "newData.isString() && newData.val().matches(/^$|^([0-9]|1[0-9]|2[0-3])(,([0-9]|1[0-9]|2[0-3]))?$/)"
+          },
+          "turn": {
+            ".validate": "newData.val() === 'X' || newData.val() === 'O'"
+          },
+          "seq": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "got": {
+            "$k": {
+              ".validate": "$k.matches(/^([1-9]|1[0-2])$/) && (newData.val() === 'X' || newData.val() === 'O')"
+            }
+          }
+        },
         "$other": {
           ".validate": false
         },
