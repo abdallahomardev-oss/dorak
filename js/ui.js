@@ -19,6 +19,7 @@
     me: readMine(),
     opp: { name: '', gender: null },
     join: readMine(),   // the guest's own name/gender while filling the join form: never from the room
+    joinGame: null,     // the game the room we are joining is set to; null until the room answers
     room: { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null },
     game: null,          // chosen on the create / local screens; never defaulted
     score: [0, 0],
@@ -193,7 +194,8 @@
       state.room.mode = 'online';
       state.room.role = 'guest';
       state.room.open = false;
-      state.game = room.game === 'mem' ? 'mem' : 'xo';     // the room decides the game, not a default
+      state.joinGame = room.game === 'mem' ? 'mem' : 'xo';   // the room decides the game, not a default
+      state.game = state.joinGame;
       show('join');
       watchJoinRoom(code);
     }, function (e) {
@@ -233,8 +235,15 @@
       writeMine(state.me);
       if (btn.dataset.busy) return;
       btn.dataset.busy = '1';
-      createRoom().then(function () { delete btn.dataset.busy; },
-                        function (e) { delete btn.dataset.busy; show('home'); homeErr(netErrText(e)); });
+      busy(btn, true, 'بنجهز الغرفة…');
+      createRoom().then(function () {
+        delete btn.dataset.busy;
+        busy(btn, false);
+      }, function (e) {
+        delete btn.dataset.busy;
+        busy(btn, false);
+        show('home'); homeErr(netErrText(e));
+      });
     });
   }
   function makeCode() {
@@ -255,34 +264,32 @@
     if (e && e.notfound) return 'الكود غلط أو الغرفة اتقفلت';
     return 'مش قادر أوصل، جرّب تاني';
   }
+  /* one clean transition: the create screen keeps its busy button until the room
+     really exists, then a single move to the waiting screen with the final code */
   function createRoom() {
-    var code = makeCode();
-    state.room = { code: code, open: true, mode: 'online', role: 'host', sub: null, data: null };
+    var me = state.me, game = state.game;
+    state.room = { code: null, open: false, mode: 'online', role: 'host', sub: null, data: null };
     state.seat = 0;
     state.score = [0, 0];
     state.roundDone = false;
     state.match = null;
-    Net.rememberRoom({ code: code });
-    show('wait');                        // the code is readable right away
-    syncWait();
     return Net.auth().then(function () {
       return new Promise(function (resolve, reject) {
         var tries = 0;
         (function attempt() {
-          Net.create(code, state.me, state.game).then(function () {
+          var code = makeCode();               // a collided code is never shown: we just try another
+          Net.create(code, me, game).then(function () {
+            state.room.code = code;
+            state.room.open = true;
+            Net.rememberRoom({ code: code });
+            show('wait');
+            syncWait();
             setTimeout(function () { openRoom(); }, 0);   // listen after the screen is drawn
             resolve();
           }).catch(function (e) {
-            if (e && e.denied && ++tries < 6) {
-              code = makeCode();
-              state.room.code = code;
-              Net.rememberRoom({ code: code });
-              syncWait();
-              return attempt();
-            }
+            if (e && e.denied && ++tries < 6) return attempt();
             Net.rememberRoom(null);
             state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
-            show('create');
             reject(e);
           });
         })();
@@ -807,14 +814,21 @@
     state.joinWatch = Net.subscribe(code, function (room) {
       if (!room) return;                                  // closed room: the join itself will say so
       var g = room.game === 'mem' ? 'mem' : 'xo';
-      if (state.game !== g) { state.game = g; if (state.screen === 'join') syncJoin(); }
+      if (state.joinGame !== g) {
+        state.joinGame = g;
+        state.game = g;
+        if (state.screen === 'join') syncJoin();
+      }
     }, function () {});
   }
   function stopJoinWatch() {
     if (state.joinWatch) { state.joinWatch.stop(); state.joinWatch = null; }
   }
   function paintJoinGame() {
-    var g = state.game === 'mem' ? 'mem' : 'xo';
+    var known = state.joinGame === 'mem' || state.joinGame === 'xo';
+    var g = state.joinGame === 'mem' ? 'mem' : 'xo';
+    var scr = $('#scr-join');
+    if (scr) scr.classList.toggle('pending', !known);
     var hero = $('#join-hero');
     if (hero) hero.innerHTML = g === 'mem' ? MEM_HERO : XO_HERO;
     var title = $('#join-title');
@@ -1640,6 +1654,7 @@
       var last = Net.lastRoom();
       if (last && last.code === want) { resume(); return; }   // already in this room on this device
       state.room = { code: want, open: false, mode: 'online', role: 'guest', sub: null, data: null };
+      state.joinGame = null;                 // unknown until the room answers: never guess a game
       show('join');
       watchJoinRoom(want);
       return;
