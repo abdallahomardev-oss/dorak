@@ -510,6 +510,14 @@
       return;
     }
     state.opp = { name: theirs.name || '', gender: theirs.gender || null };
+    /* the pairs deck is dealt as soon as the room is known to be a pairs room with
+       both players in it - during the countdown, not when the countdown ends, so
+       both devices already hold it at the shared start moment */
+    if (roomGame === 'mem' && !state.roundBegun && state.seat === 0 && !state.memDealing &&
+        !(room.mem && room.mem.deck) && !(state.mem && state.mem.deck)) {
+      state.memDealing = true;
+      memDeal(0);
+    }
     // the room opened the game picker: both sides sit on it together
     if (room.pick === true && (state.screen === 'end' || state.screen === 'memend')) {
       syncRoomPick(); show('roompick');
@@ -1586,7 +1594,10 @@
     if (state.room.mode === 'online') memPush();
     if (memCollected(m) >= MEM.pairs) setTimeout(memFinish, 520);
   }
-  function memStart(starter) {
+  /* deal the cards and tell the room, without showing the board: the deck has to
+     exist on BOTH devices before the shared start moment, or the guest can only
+     open its board when the deck reaches it, one round trip after the host */
+  function memDeal(starter) {
     state.memStarter = starter === 1 ? 1 : 0;
     state.mem = { deck: MEM.deck(), open: [], got: {}, turn: state.memStarter, seq: 0, busy: false, justMatched: false };
     state.memDone = false;
@@ -1596,6 +1607,9 @@
     clearTimeout(memTimer);
     memMsg(null);
     if (state.room.mode === 'online') memPush(true);           // a new round replaces the node: got starts empty
+  }
+  function memStart(starter) {
+    memDeal(starter);
     show('mem');
   }
   function memPush(replace) {
@@ -1665,6 +1679,9 @@
   function applyMemRoom(room) {
     var mm = room.mem;
     if (!mm || !mm.deck) {
+      /* the deck may still be on its way back from our own write: if this device
+         already holds it, the board opens now rather than one round trip later */
+      if (state.mem && state.mem.deck) { if (state.screen !== 'mem') show('mem'); return; }
       if (state.seat === 0 && !state.memDealing) { state.memDealing = true; memStart(0); }
       else if (state.screen !== 'wait') { show('wait'); }
       return;
