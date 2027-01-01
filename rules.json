@@ -5,7 +5,7 @@
     "rooms": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && ( (!data.exists() && $code.matches(/^[A-Z0-9]{4}$/) && newData.child('host/uid').val() === auth.uid) || (newData.val() === null && (data.child('host/uid').val() === auth.uid || data.child('guest/uid').val() === auth.uid)) )",
+        ".write": "auth != null && ( (!data.exists() && $code.matches(/^[A-Z0-9]{4}$/) && newData.child('host/uid').val() === auth.uid) || (newData.val() === null && (data.child('host/uid').val() === auth.uid || data.child('guest/uid').val() === auth.uid)) || (newData.val() === null && data.child('createdAt').val() < (now - 120000) && data.child('presence/host/beat').isNumber() && data.child('presence/host/beat').val() < (now - 90000) && (!data.child('guest').exists() || (data.child('presence/guest/beat').isNumber() && data.child('presence/guest/beat').val() < (now - 90000)))) )",
         "createdAt": {
           ".validate": "newData.isNumber()"
         },
@@ -13,7 +13,7 @@
           ".validate": "newData.hasChildren(['uid','name','gender']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 24 && (newData.child('gender').val() === 'm' || newData.child('gender').val() === 'f')"
         },
         "guest": {
-          ".write": "auth != null && !data.exists() && data.parent().child('host/uid').val() != null && data.parent().child('host/uid').val() !== auth.uid && newData.child('uid').val() === auth.uid",
+          ".write": "auth != null && data.parent().child('host/uid').val() != null && data.parent().child('host/uid').val() !== auth.uid && newData.child('uid').val() === auth.uid && ( !data.exists() || ( data.parent().child('presence/guest/beat').isNumber() && data.parent().child('presence/guest/beat').val() < (now - 90000) ) )",
           ".validate": "newData.hasChildren(['uid','name','gender']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 24 && (newData.child('gender').val() === 'm' || newData.child('gender').val() === 'f')"
         },
         "moves": {
@@ -67,6 +67,20 @@
           "got": {
             "$k": {
               ".validate": "$k.matches(/^([1-9]|1[0-2])$/) && (newData.val() === 'X' || newData.val() === 'O')"
+            }
+          }
+        },
+        "presence": {
+          "$seat": {
+            ".write": "auth != null && ( ($seat === 'host' && auth.uid === data.parent().parent().child('host/uid').val()) || ($seat === 'guest' && auth.uid === data.parent().parent().child('guest/uid').val()) )",
+            "beat": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "bye": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
             }
           }
         },
