@@ -159,6 +159,90 @@ const room = '/rooms/' + CODE;
 
   check('the host closes the pairs room', await call(A.tok, 'DELETE', mroom), 200);
 
+  /* ---------- presence, a seat that was left, an abandoned room ---------- */
+  const PCODE = 'P' + Math.random().toString(36).slice(2, 5).toUpperCase();
+  const proom = '/rooms/' + PCODE;
+
+  check('a room is created for the presence checks', await call(A.tok, 'PUT', proom, {
+    createdAt: { '.sv': 'timestamp' },
+    host: { uid: A.uid, name: 'A', gender: 'm' },
+    moves: 0
+  }), 200);
+
+  check('the host beats its own presence', await call(A.tok, 'PATCH', proom, {
+    'presence/host/beat': { '.sv': 'timestamp' }
+  }), 200);
+
+  check('the host cannot beat the empty guest seat', await call(A.tok, 'PATCH', proom, {
+    'presence/guest/beat': { '.sv': 'timestamp' }
+  }), 401);
+
+  check('a presence field nobody knows is refused', await call(A.tok, 'PUT', proom + '/presence/host/awake', true), 401);
+
+  check('a presence time has to be a number', await call(A.tok, 'PUT', proom + '/presence/host/beat', 'now'), 401);
+
+  check('a stranger cannot beat the host presence', await call(C.tok, 'PATCH', proom, {
+    'presence/host/beat': { '.sv': 'timestamp' }
+  }), 401);
+
+  check('the guest joins the presence room', await call(B.tok, 'PUT', proom + '/guest', { uid: B.uid, name: 'B', gender: 'f' }), 200);
+
+  check('the guest beats its own presence', await call(B.tok, 'PATCH', proom, {
+    'presence/guest/beat': { '.sv': 'timestamp' }
+  }), 200);
+
+  check('a present guest cannot be pushed out of the seat', await call(C.tok, 'PUT', proom + '/guest', {
+    uid: C.uid, name: 'C', gender: 'm'
+  }), 401);
+
+  check('a guest who said goodbye keeps the seat inside the grace period',
+    await call(B.tok, 'PATCH', proom, {
+      'presence/guest/bye': { '.sv': 'timestamp' }
+    }), 200);
+
+  check('and still cannot be pushed out right after it', await call(C.tok, 'PUT', proom + '/guest', {
+    uid: C.uid, name: 'C', gender: 'm'
+  }), 401);
+
+  check('a seat left for good can be taken', await call(B.tok, 'PUT', proom + '/presence/guest/beat', 1), 200);
+
+  check('the seat of a player who never came back is free', await call(C.tok, 'PUT', proom + '/guest', {
+    uid: C.uid, name: 'C', gender: 'm'
+  }), 200);
+
+  check('the player who took the seat beats it as its own', await call(C.tok, 'PATCH', proom, {
+    'presence/guest/beat': { '.sv': 'timestamp' }
+  }), 200);
+
+  check('the host closes the presence room', await call(A.tok, 'DELETE', proom), 200);
+
+  /* an abandoned room: the host is gone and nobody else is in it */
+  const ACODE = 'A' + Math.random().toString(36).slice(2, 5).toUpperCase();
+  const aroom = '/rooms/' + ACODE;
+  check('an old room with a gone host is created', await call(A.tok, 'PUT', aroom, {
+    createdAt: 1,
+    host: { uid: A.uid, name: 'A', gender: 'm' },
+    moves: 0,
+    presence: { host: { beat: 1 } }
+  }), 200);
+
+  check('a room with nobody in it can be cleared by whoever finds it',
+    await call(C.tok, 'DELETE', aroom), 200);
+
+  const BCODE = 'B' + Math.random().toString(36).slice(2, 5).toUpperCase();
+  const broom = '/rooms/' + BCODE;
+  check('a fresh room is created', await call(A.tok, 'PUT', broom, {
+    createdAt: { '.sv': 'timestamp' },
+    host: { uid: A.uid, name: 'A', gender: 'm' },
+    moves: 0
+  }), 200);
+  await call(A.tok, 'PATCH', broom, { 'presence/host/beat': { '.sv': 'timestamp' } });
+
+  check('a room whose host is there cannot be cleared by a stranger',
+    await call(C.tok, 'DELETE', broom), 401);
+
+  check('the host closes its own room', await call(A.tok, 'DELETE', broom), 200);
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('error:', e.message); process.exit(2); });
