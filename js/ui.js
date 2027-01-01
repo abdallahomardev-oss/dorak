@@ -211,7 +211,6 @@
     // look the room up first: a dead code must say so here, not in a dead join screen
     Net.auth().then(function () { return Net.get(code); }).then(function (room) {   // room is the room snapshot
       if (!room) { done('الكود غلط أو الغرفة اتقفلت'); return; }
-      if (clearIfDead(code, room)) { done('الكود غلط أو الغرفة اتقفلت'); return; }
       done(null);
       state.room.code = code;
       state.room.mode = 'online';
@@ -237,17 +236,14 @@
     if (typeof node.bye === 'number' && node.bye >= node.beat) since = now - node.bye;
     return since >= STALE_MS;
   }
-  /* a room whose host has been gone for a while and whose seats are both empty
-     is dead: the code goes back to the pool instead of telling the next player
-     that the room is full. Never touches a room this device belongs to. */
-  function clearIfDead(code, room) {
+  /* a room nobody is in: its creator has been gone for a while and no guest is
+     there either. Same 90s the rules use, and the room has to be old enough for
+     the rules to let anyone clear it. */
+  function deadRoom(room) {
     if (!room || typeof room.createdAt !== 'number') return false;
-    var uid = Net.uid();
-    if ((room.host && room.host.uid === uid) || (room.guest && room.guest.uid === uid)) return false;
     if (Net.nowMs() - room.createdAt < 120000) return false;
     if (!presenceGone(room, 0)) return false;
     if (room.guest && !presenceGone(room, 1)) return false;
-    Net.close(code).catch(function () {});
     return true;
   }
 
@@ -317,6 +313,7 @@
   function createRoom() {
     var me = state.me, game = state.game;
     state.room = { code: null, open: false, mode: 'online', role: 'host', sub: null, data: null };
+    state.freshRoom = false;
     state.seat = 0;
     state.score = [0, 0];
     state.roundDone = false;
@@ -348,7 +345,8 @@
     var code = state.room.code;
     stopJoinWatch();
     var mine = { name: state.join.name, gender: state.join.gender };   // the guest's own name, not the host's
-    return Net.auth().then(function () {
+    var game = state.joinGame === 'mem' ? 'mem' : 'xo';                // the room's game, never a default
+    function takeSeat() {
       // take the seat first: one round trip instead of two. Only a refusal needs
       // the extra read, to tell "no such room" from "someone is already in it".
       return Net.join(code, mine).catch(function (e) {
@@ -357,29 +355,43 @@
           if (room.guest && room.guest.uid === Net.uid()) return null;   // already ours
           var f = new Error('full'); f.full = true; throw f;
         }, function () { throw e; });
+      }).then(function () { return 'guest'; });
+    }
+    /* a room whose creator closed the browser and that nobody else is in can never
+       start again, and its code would stay taken for good: no client is left in it
+       to clear it. So the player who types the code clears it and takes the code
+       over as a fresh room of their own. This is the one place a dead room is
+       cleaned up, because it is the first moment anyone is there to do it. */
+    function takeOver() {
+      return Net.close(code).then(function () {
+        return Net.create(code, mine, game).then(function () { return 'host'; });
+      }).catch(function () {
+        return takeSeat();                  // the server did not let us clear it: join as usual
       });
-    }).then(function () {
-      {
-        state.me = mine;
-        writeMine(mine);
-        state.room = { code: code, open: false, mode: 'online', role: 'guest', sub: null, data: null };
-        state.seat = 1;
-        state.roundDone = false;
-        state.match = null;
-        Net.rememberRoom({ code: code });
-        try { history.replaceState(null, '', location.pathname); } catch (e) {}
-        state.score = [0, 0];
-        state.roundDone = false;
-        state.starter = 0;
-        state.match = null;
-        state.optScore = false;
-        state.endToken = (state.endToken || 0) + 1;
-        // never open a board here: the room's game decides what comes next, and the
-        // countdown screen sits between joining and the board
-        show('wait');
-        syncWait();
-        setTimeout(function () { openRoom(); }, 0);
-      }
+    }
+    return Net.auth().then(function () { return Net.get(code); }).then(function (room) {
+      if (!room) { var nf = new Error('notfound'); nf.notfound = true; throw nf; }
+      return deadRoom(room) ? takeOver() : takeSeat();
+    }).then(function (role) {
+      state.me = mine;
+      writeMine(mine);
+      state.room = { code: code, open: true, mode: 'online', role: role, sub: null, data: null };
+      state.seat = role === 'host' ? 0 : 1;
+      state.game = game;
+      state.roundDone = false;
+      state.match = null;
+      state.score = [0, 0];
+      state.starter = 0;
+      state.optScore = false;
+      state.endToken = (state.endToken || 0) + 1;
+      state.freshRoom = role === 'host';    // an old dead code taken over: say so on the waiting screen
+      Net.rememberRoom({ code: code });
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      // never open a board here: the room's game decides what comes next, and the
+      // countdown screen sits between joining and the board
+      show('wait');
+      syncWait();
+      setTimeout(function () { openRoom(); }, 0);
     });
   }
   function openRoom() {
@@ -853,6 +865,7 @@
       var me = role === 'host' ? room.host : room.guest;
       state.me = { name: me.name, gender: me.gender };
       state.room = { code: last.code, open: true, mode: 'online', role: role, sub: null, data: null };
+      state.freshRoom = false;
       state.seat = role === 'host' ? 0 : 1;
       openRoom();
       if (!room.guest) { show('wait'); } else { applyRoom(room); }
@@ -955,6 +968,12 @@
     if (lead) lead.hidden = joined;
     var scrW = $('#scr-wait');
     if (scrW) scrW.classList.toggle('joined', joined);
+    // a dead code that this player took over: say it once, until someone joins
+    var fresh = $('#wait-fresh');
+    if (fresh) {
+      if (joined) state.freshRoom = false;
+      fresh.hidden = !(state.freshRoom && !joined);
+    }
     var cdBox = $('#wait-cd');
     if (cdBox) cdBox.hidden = !(cdUntil && cdLeft() > 0);
     if (g === 'mem') warmMem();                 // cards ready before the countdown ends
