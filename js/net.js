@@ -55,19 +55,20 @@ var Net = (function () {
   }
 
   /* ---------- raw REST ---------- */
-  async function api(method, path, body, retried) {
+  async function api(method, path, body, retried, keepalive) {
     var a = await auth();
     var res = await fetch(DB + path + '.json?auth=' + encodeURIComponent(a.idToken), {
       method: method,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      keepalive: keepalive === true
     });
     var txt = await res.text();
     // the database answers 401 both for an expired token and for a refused rule:
     // only the first one is worth a token refresh, the second one is a real answer
     if (res.status === 401 && !retried && /expired|invalid|credential/i.test(txt)) {
       await refresh();
-      return api(method, path, body, true);
+      return api(method, path, body, true, keepalive);
     }
     if (!res.ok) {
       var e = new Error('http ' + res.status);
@@ -135,6 +136,26 @@ var Net = (function () {
     return api('PUT', '/rooms/' + code + '/react', { by: by, text: text, ph: !!ph, at: id });
   }
   function close(code) { return api('DELETE', '/rooms/' + code); }
+
+  /* ---------- presence ----------
+     A player's presence is a heartbeat whose time the server writes, not the
+     device: `beat` is a server timestamp, so neither phone's clock decides who
+     is still in the room. `bye` is the same stamp written on the way out when
+     the browser lets us; a later beat always outranks an older bye, so a player
+     who comes back is present again without anyone clearing the flag. */
+  function seatKey(seat) { return seat === 1 ? 'guest' : 'host'; }
+  function presence(code, seat) {
+    var u = {};
+    u['presence/' + seatKey(seat) + '/beat'] = TS;
+    return api('PATCH', '/rooms/' + code, u);
+  }
+  function presenceBye(code, seat) {
+    var u = {};
+    u['presence/' + seatKey(seat) + '/beat'] = TS;
+    u['presence/' + seatKey(seat) + '/bye'] = TS;
+    // keepalive: the page is going away, the request still has to leave
+    return api('PATCH', '/rooms/' + code, u, false, true);
+  }
 
   /* ---------- live updates ---------- */
   function subscribe(code, onData, onGone) {
@@ -288,6 +309,7 @@ var Net = (function () {
     auth: auth, uid: function () { return s && s.uid; },
     create: create, join: join, get: get, memSet: memSet, memReset: memReset, move: move, round: round, finish: finish, finishStrict: finishStrict, react: react,
     rematch: rematch, close: close, subscribe: subscribe,
+    presence: presence, presenceBye: presenceBye,
     setStart: setStart, startNewGame: startNewGame, setPick: setPick, setGame: setGame,
     primeClock: primeClock, clockReady: clockReady, nowMs: nowMs,
     rememberRoom: rememberRoom, lastRoom: lastRoom
