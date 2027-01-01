@@ -211,6 +211,7 @@
     // look the room up first: a dead code must say so here, not in a dead join screen
     Net.auth().then(function () { return Net.get(code); }).then(function (room) {   // room is the room snapshot
       if (!room) { done('الكود غلط أو الغرفة اتقفلت'); return; }
+      if (clearIfDead(code, room)) { done('الكود غلط أو الغرفة اتقفلت'); return; }
       done(null);
       state.room.code = code;
       state.room.mode = 'online';
@@ -223,6 +224,31 @@
     }, function (e) {
       done(netErrText(e));
     });
+  }
+
+  function seatKey(seat) { return seat === 1 ? 'guest' : 'host'; }
+  /* how long a seat has been left for good: the same number the rules use */
+  var STALE_MS = 90000;
+  function presenceGone(room, seat) {
+    var node = (room && room.presence && room.presence[seatKey(seat)]) || null;
+    if (!node || typeof node.beat !== 'number') return false;      // no heartbeat known: never guess
+    var now = Net.nowMs();
+    var since = now - node.beat;
+    if (typeof node.bye === 'number' && node.bye >= node.beat) since = now - node.bye;
+    return since >= STALE_MS;
+  }
+  /* a room whose host has been gone for a while and whose seats are both empty
+     is dead: the code goes back to the pool instead of telling the next player
+     that the room is full. Never touches a room this device belongs to. */
+  function clearIfDead(code, room) {
+    if (!room || typeof room.createdAt !== 'number') return false;
+    var uid = Net.uid();
+    if ((room.host && room.host.uid === uid) || (room.guest && room.guest.uid === uid)) return false;
+    if (Net.nowMs() - room.createdAt < 120000) return false;
+    if (!presenceGone(room, 0)) return false;
+    if (room.guest && !presenceGone(room, 1)) return false;
+    Net.close(code).catch(function () {});
+    return true;
   }
 
   /* ---------- game info ---------- */
@@ -369,9 +395,13 @@
       if (!state.room || state.room.code !== code) return;
       gone();
     });
+    startBeat(code, state.seat);
+    presStart();
   }
   function stopRoom() {
     if (state.room.sub) { state.room.sub.stop(); state.room.sub = null; }
+    stopBeat();
+    presStop();
   }
   function gone() {
     if (!state.room.code) return;        // I closed it myself: leaveRoom already moved on
@@ -382,6 +412,7 @@
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
     state.reactSeeded = false;
     lastReact = null;
+    closedSay(null);
     show('closed');
   }
   function leaveRoom(closeIt) {
@@ -394,6 +425,145 @@
     state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
     if (closeIt && code) { Net.close(code).catch(function () {}); }
     show('home');          // you closed it yourself; «الغرفة اتقفلت» is for the one left behind
+  }
+
+  /* ---------- presence: who is still in the room ----------
+     Every player writes a heartbeat, and Firebase stamps the time itself, so
+     neither device's clock decides who is still there. Nobody has to write on
+     the way out: going is the beat that never comes. A beat is one small write
+     every few seconds; the moment it stops the other side can tell. */
+  var BEAT_MS = 4000;                    // how often a player says «انا هنا»
+  var LEFT_MS = 60000;                   // gone this long and the other player is told
+  var WAIT_CLOSE_MS = 5 * 60 * 1000;     // an empty room closes itself so the code frees up
+  var beatTimer = null, beatCode = null, beatSeat = 0;
+  var presTimer = null, presShown = false, presDismissed = false;
+  var aloneSince = 0, sawOther = false, closingRoom = false;
+
+  function beatNow() {
+    if (!beatCode) return;
+    Net.presence(beatCode, beatSeat).then(function () {}, function (e) {
+      if (!e || !e.denied) return;         // a blip is the next beat's problem
+      /* the published rules do not know presence yet: stop knocking instead of
+         writing a refused request every four seconds until the page reloads */
+      if (beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+      if (window.console) console.warn('presence refused by the rules — publish rules.json');
+    });
+  }
+  function startBeat(code, seat) {
+    stopBeat();
+    beatCode = code;
+    beatSeat = seat === 1 ? 1 : 0;
+    beatNow();
+    beatTimer = setInterval(beatNow, BEAT_MS);
+  }
+  function stopBeat() {
+    if (beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+    beatCode = null;
+  }
+  /* the other seat's presence: { beat, bye } in the server's milliseconds */
+  function otherPresence() {
+    var p = (state.room.data && state.room.data.presence) || {};
+    return p[state.seat === 1 ? 'host' : 'guest'] || null;
+  }
+  /* how long the other player has been gone in ms, or -1 when that is not known */
+  function goneFor() {
+    var node = otherPresence();
+    if (!node || typeof node.beat !== 'number') return -1;
+    var now = Net.nowMs();
+    var since = now - node.beat;
+    /* a goodbye written on the way out is never older than the beat it came with,
+       so a player who comes back is present again on the next beat alone */
+    if (typeof node.bye === 'number' && node.bye >= node.beat) since = now - node.bye;
+    return since < 0 ? 0 : since;
+  }
+  function presStart() {
+    presStop();
+    presShown = false; presDismissed = false;
+    aloneSince = 0; sawOther = false; closingRoom = false;
+    hidePresence(); hideWaitLeft();
+    presTimer = setInterval(presTick, 1000);
+    presTick();
+  }
+  function presStop() {
+    if (presTimer) { clearInterval(presTimer); presTimer = null; }
+  }
+  function presTick() {
+    if (!state.room || state.room.mode !== 'online' || !state.room.code) return;
+    var gone = goneFor();
+    var left = gone >= LEFT_MS;
+    var board = state.screen === 'play' || state.screen === 'mem';
+    if (!left && gone >= 0) presDismissed = false;      // back on the air: the next absence asks again
+    if (left && board && !presDismissed) {
+      if (!presShown) showPresence();
+    } else if (presShown) {
+      hidePresence();
+      if (board && !left) bubble('رجع تاني');   // came back: the board carries on where it was
+    }
+    waitTick(gone, left);
+  }
+  /* the waiting screen: nobody joined, or the other player left before the start */
+  function waitTick(gone, left) {
+    if (state.screen !== 'wait') { aloneSince = 0; sawOther = false; hideWaitLeft(); return; }
+    var room = state.room.data || {};
+    var otherThere = state.seat === 0 ? (!!room.guest && !left) : !left;
+    if (otherThere) { sawOther = true; aloneSince = 0; hideWaitLeft(); return; }
+    if (!aloneSince) aloneSince = Net.nowMs();
+    if (sawOther) showWaitLeft();
+    if (Net.nowMs() - aloneSince >= WAIT_CLOSE_MS) closeEmptyRoom();
+  }
+  function closeEmptyRoom() {
+    if (closingRoom) return;
+    closingRoom = true;
+    var code = state.room.code;
+    stopRoom();
+    Net.rememberRoom(null);
+    state.room = { code: null, open: false, mode: 'local', role: 'host', sub: null, data: null };
+    if (code) Net.close(code).catch(function () {});   // the code goes back to the pool
+    closedSay('الغرفة قعدت فاضية، فقفلناها. اعمل غرفة جديدة وابعت الكود بسرعة.');
+    show('closed');
+  }
+  function showPresence() {
+    var el = $('#presence');
+    if (!el) return;
+    var opp = state.opp || {};
+    var fem = opp.gender === 'f';
+    var q = $('#presence-q'), s = $('#presence-s');
+    if (q) q.textContent = (opp.name || 'صاحبك') + (fem ? ' خرجت' : ' خرج');
+    if (s) s.textContent = fem
+      ? 'الغرفة لسه مفتوحة. لو رجعت، اللعب يكمل من مكانه.'
+      : 'الغرفة لسه مفتوحة. لو رجع، اللعب يكمل من مكانه.';
+    el.hidden = false;
+    presShown = true;
+  }
+  function hidePresence() {
+    var el = $('#presence');
+    if (el) el.hidden = true;
+    presShown = false;
+  }
+  function showWaitLeft() {
+    var el = $('#wait-left');
+    if (!el) return;
+    var opp = state.opp || {};
+    var t = $('#wait-left-t');
+    if (t) t.textContent = (opp.name || 'صاحبك') + (opp.gender === 'f' ? ' خرجت' : ' خرج') +
+      ' قبل ما نبدأ. ابعت الكود لحد تاني، أو سيبها هتقفل لوحدها.';
+    el.hidden = false;
+  }
+  function hideWaitLeft() {
+    var el = $('#wait-left');
+    if (el) el.hidden = true;
+  }
+  function closedSay(txt) {
+    var el = $('#scr-closed .sub');
+    if (el) el.textContent = txt || 'مفيش حد جوه الغرفة دلوقتي.';
+  }
+  function wirePresence() {
+    var w = $('#presence-wait'), h = $('#presence-home');
+    if (w) w.addEventListener('click', function () {
+      hidePresence();
+      presDismissed = true;          // they chose to wait: do not ask again for this same absence
+    });
+    if (h) h.addEventListener('click', function () { hidePresence(); leaveRoom(true); });
   }
   function scoreOf(room) {
     var x = 0, o = 0, rounds = room.rounds || {};
@@ -1765,9 +1935,20 @@
     wirePress();
     // sign in during the quiet moment after load, so the first button does not pay for it
     setTimeout(function () { try { Net.auth().catch(function () {}); } catch (e) {} }, 250);
+    /* presence: a phone that comes back from the background, a network that comes
+       back, a page that is going away. The heartbeat is the truth in all three. */
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') beatNow();
+    });
+    window.addEventListener('online', beatNow);
+    window.addEventListener('pageshow', beatNow);
+    window.addEventListener('pagehide', function () {
+      if (!beatCode) return;
+      try { Net.presenceBye(beatCode, beatSeat).catch(function () {}); } catch (e) {}
+    });
     Net.primeClock();
     wireHome(); wireLocal(); wireCreate(); wireWait(); wireJoin(); wirePlay(); wireEnd(); wireClosed(); wireRoomPick(); wireCopyBox(); wireNameInputs();
-    wireMem(); wireMemEnd(); wireConfirm();
+    wireMem(); wireMemEnd(); wireConfirm(); wirePresence();
     var q = new URLSearchParams(location.search);
     if (q.get('room')) {
       var want = (q.get('room') || '').toUpperCase();
